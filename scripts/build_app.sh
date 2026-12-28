@@ -4,22 +4,45 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="QuotaBar"
 BUNDLE_ID="com.quotabar.app"
-VERSION="0.1.0"
+RAW_VERSION="${VERSION:-0.2.0}"
+VERSION="${RAW_VERSION#v}"
+UNIVERSAL="${UNIVERSAL:-0}"
+CREATE_ZIP="${CREATE_ZIP:-0}"
+
+for arg in "$@"; do
+  case "$arg" in
+    --universal) UNIVERSAL=1 ;;
+    --zip) CREATE_ZIP=1 ;;
+    *)
+      echo "Unknown option: $arg" >&2
+      echo "Usage: $0 [--universal] [--zip]" >&2
+      exit 1
+      ;;
+  esac
+done
+
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
 CONTENTS_DIR="$APP_BUNDLE/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 
-echo "==> Building $APP_NAME (release)..."
 cd "$ROOT_DIR"
 BUILD_FLAGS=()
 if [[ -n "${SWIFT_BUILD_FLAGS:-}" ]]; then
   read -r -a BUILD_FLAGS <<< "$SWIFT_BUILD_FLAGS"
 fi
-swift build -c release "${BUILD_FLAGS[@]}"
 
-BIN_PATH="$(swift build -c release "${BUILD_FLAGS[@]}" --show-bin-path)/$APP_NAME"
+if [[ "$UNIVERSAL" == "1" ]]; then
+  echo "==> Building $APP_NAME v$VERSION (Universal: arm64 + x86_64)..."
+  swift build -c release --arch arm64 --arch x86_64 "${BUILD_FLAGS[@]}"
+  BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 "${BUILD_FLAGS[@]}" --show-bin-path)/$APP_NAME"
+else
+  echo "==> Building $APP_NAME v$VERSION (release)..."
+  swift build -c release "${BUILD_FLAGS[@]}"
+  BIN_PATH="$(swift build -c release "${BUILD_FLAGS[@]}" --show-bin-path)/$APP_NAME"
+fi
+
 if [[ ! -f "$BIN_PATH" ]]; then
   echo "Error: Release binary not found at $BIN_PATH" >&2
   exit 1
@@ -44,7 +67,12 @@ cat > "$CONTENTS_DIR/Info.plist" <<EOF
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key>
-    <string>zh_CN</string>
+    <string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>zh-Hans</string>
+    </array>
     <key>CFBundleExecutable</key>
     <string>$APP_NAME</string>
     <key>CFBundleIdentifier</key>
@@ -61,7 +89,7 @@ $ICON_PLIST_ENTRY
     <key>CFBundleShortVersionString</key>
     <string>$VERSION</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>$VERSION</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>
@@ -80,6 +108,23 @@ find "$APP_BUNDLE" -name '._*' -delete
 echo "==> Ad-hoc signing $APP_BUNDLE..."
 COPYFILE_DISABLE=1 codesign --force --deep --sign - "$APP_BUNDLE"
 codesign --verify --deep --strict "$APP_BUNDLE"
+lipo -info "$MACOS_DIR/$APP_NAME"
+
+if [[ "$CREATE_ZIP" == "1" ]]; then
+  ARCH_SUFFIX="universal"
+  if [[ "$UNIVERSAL" != "1" ]]; then
+    ARCH_SUFFIX="$(uname -m)"
+  fi
+  ZIP_NAME="$APP_NAME-v$VERSION-macOS-$ARCH_SUFFIX.zip"
+  echo "==> Creating archive $DIST_DIR/$ZIP_NAME..."
+  rm -f "$DIST_DIR/$ZIP_NAME" "$DIST_DIR/$ZIP_NAME.sha256"
+  (
+    cd "$DIST_DIR"
+    COPYFILE_DISABLE=1 ditto -c -k --sequesterRsrc --keepParent "$APP_NAME.app" "$ZIP_NAME"
+    shasum -a 256 "$ZIP_NAME" > "$ZIP_NAME.sha256"
+  )
+  cat "$DIST_DIR/$ZIP_NAME.sha256"
+fi
 
 echo "==> Done! Launch with:"
 echo "    open \"$APP_BUNDLE\""

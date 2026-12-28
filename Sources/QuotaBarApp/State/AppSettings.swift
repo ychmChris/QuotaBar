@@ -14,10 +14,10 @@ public enum MenuBarDisplayStyle: String, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .dualBars: "双条微缩进度条（上5h / 下7d）"
-        case .dualPercent: "进度条 + 百分比（如 0% / 84%）"
-        case .lowestPercent: "最低剩余百分比"
-        case .iconOnly: "仅图标"
+        case .dualBars: L10n.text("双条微缩进度条（上5h / 下7d）", en: "Dual Mini Bars (5h Top / 7d Bottom)")
+        case .dualPercent: L10n.text("进度条 + 百分比（如 0% / 84%）", en: "Bars + Percentages (e.g. 0% / 84%)")
+        case .lowestPercent: L10n.text("最低剩余百分比", en: "Lowest Remaining %")
+        case .iconOnly: L10n.text("仅图标", en: "Icon Only")
         }
     }
 }
@@ -131,6 +131,8 @@ final class AppSettings {
         static let barkEnabled = "qb.barkEnabled"
         static let barkTimeSensitiveForCritical = "qb.barkTimeSensitiveForCritical"
         static let barkSound = "qb.barkSound"
+        static let appLanguage = "qb.appLanguage"
+        static let lastUpdateCheckEpoch = "qb.lastUpdateCheckEpoch"
     }
 
     private static let geminiSecretKeychainAccount = "gemini_oauth_client_secret"
@@ -238,6 +240,31 @@ final class AppSettings {
 
     var barkSound: String {
         didSet { defaults.set(barkSound, forKey: Keys.barkSound) }
+    }
+
+    var appLanguage: AppLanguage {
+        didSet {
+            defaults.set(appLanguage.rawValue, forKey: Keys.appLanguage)
+            L10n.preferred = appLanguage
+        }
+    }
+
+    var resolvedLanguage: ResolvedLanguage {
+        appLanguage.resolved
+    }
+
+    var lastUpdateCheckDate: Date? {
+        get {
+            let epoch = defaults.double(forKey: Keys.lastUpdateCheckEpoch)
+            return epoch > 0 ? Date(timeIntervalSince1970: epoch) : nil
+        }
+        set {
+            defaults.set(newValue?.timeIntervalSince1970 ?? 0, forKey: Keys.lastUpdateCheckEpoch)
+        }
+    }
+
+    var currentAppVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2.0"
     }
 
     var isBarkReady: Bool {
@@ -425,5 +452,13 @@ final class AppSettings {
         self.barkURL = KeychainStorage.load(account: Self.barkURLKeychainAccount)
         self.barkTimeSensitiveForCritical = defaults.object(forKey: Keys.barkTimeSensitiveForCritical) as? Bool ?? true
         self.barkSound = defaults.string(forKey: Keys.barkSound) ?? ""
+
+        if let rawLang = defaults.string(forKey: Keys.appLanguage),
+           let parsedLang = AppLanguage(rawValue: rawLang) {
+            self.appLanguage = parsedLang
+        } else {
+            self.appLanguage = .system
+        }
+        L10n.preferred = self.appLanguage
     }
 }

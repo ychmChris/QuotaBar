@@ -15,21 +15,34 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Show Swift version
+        run: swift --version
+
       - name: Run unit tests
         run: swift test
 
-      - name: Build QuotaBar.app
+      - name: Build Universal QuotaBar.app and ZIP archive
+        env:
+          VERSION: ${{ github.ref_name }}
         run: |
           chmod +x scripts/build_app.sh
-          ./scripts/build_app.sh
-
-      - name: Zip QuotaBar.app
-        run: |
-          cd dist
-          ditto -c -k --sequesterRsrc --keepParent QuotaBar.app "QuotaBar-${GITHUB_REF_NAME}-macOS.zip"
+          ./scripts/build_app.sh --universal --zip
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/QuotaBar-${{ github.ref_name }}-macOS.zip
+          files: |
+            dist/QuotaBar-${{ github.ref_name }}-macOS-universal.zip
+            dist/QuotaBar-${{ github.ref_name }}-macOS-universal.zip.sha256
           generate_release_notes: true
+          body: |
+            ## Installation (Apple Silicon & Intel macOS 14+)
+
+            1. Download and unzip `QuotaBar-${{ github.ref_name }}-macOS-universal.zip`.
+            2. Move `QuotaBar.app` into `/Applications/`.
+            3. Since this open-source build uses ad-hoc code signing (not Apple notarized), remove the quarantine flag before first launch:
+
+            ```bash
+            xattr -cr /Applications/QuotaBar.app
+            open /Applications/QuotaBar.app
+            ```

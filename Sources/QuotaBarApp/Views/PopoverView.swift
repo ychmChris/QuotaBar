@@ -64,6 +64,7 @@ struct PopoverView: View {
 
     @ViewBuilder
     private var cardsStack: some View {
+        let lang = store.settings.resolvedLanguage
         let codexAccounts = store.displayedCodexAccounts
         let showGemini = store.settings.geminiEnabled
 
@@ -73,9 +74,9 @@ struct PopoverView: View {
                     Image(systemName: "slider.horizontal.3")
                         .font(.title2)
                         .foregroundStyle(.secondary)
-                    Text("未启用任何监控数据源")
+                    Text(L10n.text("未启用任何监控数据源", en: "No providers enabled", language: lang))
                         .font(.callout.weight(.medium))
-                    Button("打开设置") {
+                    Button(L10n.text("打开设置", en: "Open Settings", language: lang)) {
                         openSettingsWindow()
                     }
                     .buttonStyle(.borderedProminent)
@@ -144,7 +145,8 @@ struct PopoverView: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 8) {
+        let lang = store.settings.resolvedLanguage
+        return HStack(spacing: 8) {
             Image(systemName: "gauge.with.dots.needle.67percent")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.primary)
@@ -153,14 +155,14 @@ struct PopoverView: View {
                 .font(.system(size: 14, weight: .semibold))
 
             if store.settings.demoMode {
-                Text("演示模式")
+                Text(L10n.text("演示模式", en: "Demo", language: lang))
                     .font(.system(size: 10, weight: .semibold))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
                     .background(Capsule().fill(Color.purple.opacity(0.16)))
                     .foregroundStyle(.purple)
             } else if store.backoffMultiplier > 1 {
-                Text("限流退避 ×\(store.backoffMultiplier)")
+                Text(L10n.text("限流退避 ×\(store.backoffMultiplier)", en: "Backoff ×\(store.backoffMultiplier)", language: lang))
                     .font(.system(size: 10, weight: .medium))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
@@ -178,7 +180,7 @@ struct PopoverView: View {
                         .font(.system(size: 12, weight: .medium))
                 }
                 .buttonStyle(.borderless)
-                .help("立刻推送当前额度摘要到 iPhone（Bark）")
+                .help(L10n.text("立刻推送当前额度摘要到 iPhone（Bark）", en: "Push quota summary to iPhone (Bark)", language: lang))
                 .disabled(store.isSendingBark)
             }
 
@@ -189,7 +191,7 @@ struct PopoverView: View {
                     .font(.system(size: 12.5, weight: .medium))
             }
             .buttonStyle(.borderless)
-            .help("管理多个 Codex 账号")
+            .help(L10n.text("管理多个 Codex 账号", en: "Manage Codex accounts", language: lang))
 
             Button {
                 Task { await store.refreshAll() }
@@ -203,7 +205,7 @@ struct PopoverView: View {
                     )
             }
             .buttonStyle(.borderless)
-            .help("立即刷新全部")
+            .help(L10n.text("立即刷新全部", en: "Refresh all", language: lang))
             .disabled(store.isRefreshingAny)
 
             Button {
@@ -213,27 +215,55 @@ struct PopoverView: View {
                     .font(.system(size: 12.5, weight: .medium))
             }
             .buttonStyle(.borderless)
-            .help("偏好设置")
+            .help(L10n.text("偏好设置", en: "Settings", language: lang))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
     }
 
     private var bottomBar: some View {
-        HStack(spacing: 10) {
-            if let lastRefresh = store.lastRefreshDate {
-                Text("更新于 \(TimeFormatting.relativeUpdatedString(for: lastRefresh))")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+        let lang = store.settings.resolvedLanguage
+        return HStack(spacing: 8) {
+            if let update = store.availableUpdate {
+                Button {
+                    NSWorkspace.shared.open(update.htmlURL)
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.system(size: 10))
+                        Text(L10n.text("新版 \(update.tagName)", en: "Update \(update.tagName)", language: lang))
+                            .font(.system(size: 10.5, weight: .medium))
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.accentColor.opacity(0.15)))
+                    .foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.plain)
+                .help(L10n.text("打开 GitHub Release 页面下载更新", en: "Open GitHub Releases to download update", language: lang))
+            } else if let lastRefresh = store.lastRefreshDate {
+                Text(L10n.text(
+                    "更新于 \(TimeFormatting.relativeUpdatedString(for: lastRefresh, language: lang))",
+                    en: "Updated \(TimeFormatting.relativeUpdatedString(for: lastRefresh, language: lang))",
+                    language: lang
+                ))
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
             } else {
-                Text("每 \(store.settings.refreshIntervalSeconds / 60) 分钟自动刷新")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                Text(L10n.text(
+                    "每 \(store.settings.refreshIntervalSeconds / 60) 分钟自动刷新",
+                    en: "Auto refresh every \(store.settings.refreshIntervalSeconds / 60)m",
+                    language: lang
+                ))
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
             }
 
             Spacer()
 
-            Button(store.settings.demoMode ? "退出模拟" : "模拟预览") {
+            Button(store.settings.demoMode
+                   ? L10n.text("退出模拟", en: "Exit Demo", language: lang)
+                   : L10n.text("模拟预览", en: "Demo", language: lang)) {
                 store.toggleDemoMode()
             }
             .buttonStyle(.borderless)
@@ -243,7 +273,7 @@ struct PopoverView: View {
             Text("·")
                 .foregroundStyle(.quaternary)
 
-            Button("退出") {
+            Button(L10n.text("退出", en: "Quit", language: lang)) {
                 NSApplication.shared.terminate(nil)
             }
             .buttonStyle(.borderless)

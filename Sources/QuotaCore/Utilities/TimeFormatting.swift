@@ -2,10 +2,14 @@ import Foundation
 
 public enum TimeFormatting {
     /// Formats remaining time until a reset timestamp (e.g., "2h 14m", "3d 5h", "< 1m").
-    public static func countdown(until target: Date, from now: Date = Date()) -> String {
+    public static func countdown(
+        until target: Date,
+        from now: Date = Date(),
+        language: ResolvedLanguage? = nil
+    ) -> String {
         let interval = target.timeIntervalSince(now)
         if interval <= 0 {
-            return "即将重置"
+            return L10n.text("即将重置", en: "Resetting", language: language)
         }
         let totalMinutes = Int(ceil(interval / 60))
         if totalMinutes < 1 {
@@ -24,11 +28,17 @@ public enum TimeFormatting {
         return "\(minutes)m"
     }
 
-    /// Formats a reset clock/date time concisely (e.g., "16:30" if today, "明天 09:00", or "12/31 14:00").
-    public static func resetClockString(for target: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+    /// Formats a reset clock/date time concisely (e.g., "16:30" if today, "明天 09:00" / "Tomorrow 09:00", or "12/31 14:00").
+    public static func resetClockString(
+        for target: Date,
+        now: Date = Date(),
+        calendar: Calendar = .current,
+        language: ResolvedLanguage? = nil
+    ) -> String {
+        let lang = language ?? L10n.current
         let timeFormatter = DateFormatter()
         timeFormatter.calendar = calendar
-        timeFormatter.locale = Locale(identifier: "zh_CN")
+        timeFormatter.locale = Locale(identifier: lang == .zhHans ? "zh_CN" : "en_US_POSIX")
 
         if calendar.isDate(target, inSameDayAs: now) {
             timeFormatter.dateFormat = "HH:mm"
@@ -37,42 +47,54 @@ public enum TimeFormatting {
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
            calendar.isDate(target, inSameDayAs: tomorrow) {
             timeFormatter.dateFormat = "HH:mm"
-            return "明天 \(timeFormatter.string(from: target))"
+            let prefix = lang == .zhHans ? "明天" : "Tomorrow"
+            return "\(prefix) \(timeFormatter.string(from: target))"
         }
         timeFormatter.dateFormat = "MM/dd HH:mm"
         return timeFormatter.string(from: target)
     }
 
-    /// Human-readable relative freshness (e.g. "刚刚", "2 分钟前").
-    public static func relativeUpdatedString(for date: Date, now: Date = Date()) -> String {
+    /// Human-readable relative freshness (e.g. "刚刚" / "Just now", "2 分钟前" / "2m ago").
+    public static func relativeUpdatedString(
+        for date: Date,
+        now: Date = Date(),
+        language: ResolvedLanguage? = nil
+    ) -> String {
+        let lang = language ?? L10n.current
         let elapsed = max(0, now.timeIntervalSince(date))
         if elapsed < 45 {
-            return "刚刚"
+            return lang == .zhHans ? "刚刚" : "Just now"
         }
         let minutes = Int(elapsed / 60)
         if minutes < 60 {
-            return "\(minutes) 分钟前"
+            return lang == .zhHans ? "\(minutes) 分钟前" : "\(minutes)m ago"
         }
         let hours = minutes / 60
         if hours < 24 {
-            return "\(hours) 小时前"
+            return lang == .zhHans ? "\(hours) 小时前" : "\(hours)h ago"
         }
         let days = hours / 24
-        return "\(days) 天前"
+        return lang == .zhHans ? "\(days) 天前" : "\(days)d ago"
     }
 
-    /// Converts a rate-limit window duration in seconds to a concise Chinese label.
-    public static func windowLabel(seconds: TimeInterval?, fallback: String) -> String {
+    /// Converts a rate-limit window duration in seconds to a concise localized label.
+    public static func windowLabel(
+        seconds: TimeInterval?,
+        fallback: String,
+        language: ResolvedLanguage? = nil
+    ) -> String {
+        let lang = language ?? L10n.current
         guard let seconds, seconds > 0 else { return fallback }
         let hours = Int((seconds / 3600).rounded())
         if hours >= 24 && hours % 24 == 0 {
-            return "\(hours / 24)d 周期"
+            let days = hours / 24
+            return lang == .zhHans ? "\(days)d 周期" : "\(days)d Limit"
         }
         if hours >= 1 {
-            return "\(hours)h 窗口"
+            return lang == .zhHans ? "\(hours)h 窗口" : "\(hours)h Window"
         }
         let minutes = max(1, Int((seconds / 60).rounded()))
-        return "\(minutes)m 窗口"
+        return lang == .zhHans ? "\(minutes)m 窗口" : "\(minutes)m Window"
     }
 
     /// Parses ISO-8601 dates with or without fractional seconds.

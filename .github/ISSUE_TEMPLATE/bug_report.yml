@@ -1,0 +1,39 @@
+name: Bug Report
+description: Report a bug or compatibility issue with QuotaBar
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Please avoid pasting real OAuth tokens, refresh tokens, or Bark device keys.
+  - type: input
+    id: version
+    attributes:
+      label: QuotaBar & macOS Version
+      placeholder: e.g., QuotaBar v0.2.0, macOS 15.3 (Apple Silicon)
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Affected Area
+      options:
+        - Codex Desktop / Multi-Account
+        - One-Click Account Switcher
+        - Antigravity / Gemini
+        - Bark iPhone Push
+        - Menu Bar UI / Settings
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce & Sanitized Error Output
+      description: Paste any sanitized error message (use the "Copy Error" button in the card).

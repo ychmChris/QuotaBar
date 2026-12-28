@@ -100,10 +100,10 @@ struct CodexParsingTests {
         #expect(snapshot.account.planName == "Pro")
         #expect(snapshot.account.email == "alice@example.com")
         #expect(snapshot.windows.count == 2)
-        #expect(snapshot.windows[0].title == "5h 窗口")
+        #expect(snapshot.windows[0].title.hasPrefix("5h "))
         #expect(snapshot.windows[0].usedPercent == 22.5)
         #expect(snapshot.windows[0].remainingPercent == 77.5)
-        #expect(snapshot.windows[1].title == "7d 周期")
+        #expect(snapshot.windows[1].title.hasPrefix("7d "))
         #expect(snapshot.windows[1].remainingPercent == 35.0)
         #expect(snapshot.lowestRemainingPercent == 35.0)
     }

@@ -11,40 +11,45 @@ struct SettingsView: View {
 
     var body: some View {
         @Bindable var settings = store.settings
+        let lang = settings.resolvedLanguage
 
         TabView {
-            codexAccountsTab(settings: settings)
+            codexAccountsTab(settings: settings, lang: lang)
                 .tabItem {
-                    Label("Codex 多账号", systemImage: "person.2")
+                    Label(L10n.text("Codex 多账号", en: "Accounts", language: lang), systemImage: "person.2")
                 }
 
-            providersTab(settings: settings)
+            providersTab(settings: settings, lang: lang)
                 .tabItem {
-                    Label("数据源", systemImage: "externaldrive.connected.to.line.below")
+                    Label(L10n.text("数据源", en: "Providers", language: lang), systemImage: "externaldrive.connected.to.line.below")
                 }
 
-            generalTab(settings: settings)
+            generalTab(settings: settings, lang: lang)
                 .tabItem {
-                    Label("通用", systemImage: "gearshape")
+                    Label(L10n.text("通用", en: "General", language: lang), systemImage: "gearshape")
                 }
 
-            notificationsTab(settings: settings)
+            notificationsTab(settings: settings, lang: lang)
                 .tabItem {
-                    Label("通知", systemImage: "bell.badge")
+                    Label(L10n.text("通知", en: "Alerts", language: lang), systemImage: "bell.badge")
                 }
         }
-        .frame(width: 620, height: 480)
+        .frame(width: 630, height: 520)
         .padding(16)
     }
 
     // MARK: - Codex Multi-Account Tab
 
     @ViewBuilder
-    private func codexAccountsTab(settings: AppSettings) -> some View {
+    private func codexAccountsTab(settings: AppSettings, lang: ResolvedLanguage) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("每个新增 Codex 账号使用独立的 CODEX_HOME 目录（文件凭证隔离），通过浏览器登录后单独监测额度，不会覆盖 Codex 桌面端当前登录的主账号。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text(L10n.text(
+                "每个新增 Codex 账号使用独立的 CODEX_HOME 目录（文件凭证隔离），通过浏览器登录后单独监测额度，不会覆盖 Codex 桌面端当前登录的主账号。",
+                en: "Each extra Codex account uses an isolated CODEX_HOME directory with file-based credentials, monitoring quotas in parallel without overwriting your Codex Desktop sign-in.",
+                language: lang
+            ))
+            .font(.caption)
+            .foregroundStyle(.secondary)
 
             if let message = store.accountActionMessage {
                 HStack(spacing: 6) {
@@ -73,6 +78,7 @@ struct SettingsView: View {
                         profile: profile,
                         state: store.state(for: profile.id),
                         emailDisplayMode: settings.emailDisplayMode,
+                        lang: lang,
                         isLoggingIn: store.loggingInAccountID == profile.id,
                         disableLoginActions: store.loggingInAccountID != nil,
                         onToggle: { enabled in
@@ -89,13 +95,13 @@ struct SettingsView: View {
                             settings.updateCodexAccount(copy)
                         },
                         onLogin: {
-                            Task { await store.loginCodexAccount(id: profile.id) }
+                            Task<Void, Never> { await store.loginCodexAccount(id: profile.id) }
                         },
                         onImportCurrentAuth: {
-                            Task { await store.importCurrentAuth(intoAccountID: profile.id) }
+                            Task<Void, Never> { await store.importCurrentAuth(intoAccountID: profile.id) }
                         },
                         onRefresh: {
-                            Task { await store.refreshCodexAccount(id: profile.id) }
+                            Task<Void, Never> { await store.refreshCodexAccount(id: profile.id) }
                         },
                         onRevealFolder: {
                             let url = profile.resolvedHomeURL
@@ -117,13 +123,20 @@ struct SettingsView: View {
                     .strokeBorder(Color.primary.opacity(0.1), lineWidth: 1)
             )
 
-            GroupBox("添加新 Codex 账号") {
+            GroupBox(L10n.text("添加新 Codex 账号", en: "Add Codex Account", language: lang)) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        TextField("备注名（如：工作号 / Plus 小号）", text: $newAccountName)
-                            .textFieldStyle(.roundedBorder)
-                        TextField("已有 CODEX_HOME 路径（留空自动隔离创建）", text: $newAccountHomePath)
-                            .textFieldStyle(.roundedBorder)
+                        TextField(
+                            L10n.text("备注名（如：工作号 / Plus 小号）", en: "Alias (e.g., Work / Backup Plus)", language: lang),
+                            text: $newAccountName
+                        )
+                        .textFieldStyle(.roundedBorder)
+
+                        TextField(
+                            L10n.text("已有 CODEX_HOME 路径（留空自动隔离创建）", en: "Existing CODEX_HOME (leave empty to auto-create)", language: lang),
+                            text: $newAccountHomePath
+                        )
+                        .textFieldStyle(.roundedBorder)
                     }
 
                     if let formError {
@@ -133,21 +146,21 @@ struct SettingsView: View {
                     }
 
                     HStack(spacing: 8) {
-                        Button("创建并浏览器登录") {
-                            addAccount(andLogin: true)
+                        Button(L10n.text("创建并浏览器登录", en: "Create & Sign In", language: lang)) {
+                            addAccount(andLogin: true, lang: lang)
                         }
                         .buttonStyle(.borderedProminent)
                         .disabled(store.loggingInAccountID != nil)
 
-                        Button("仅添加到列表") {
-                            addAccount(andLogin: false)
+                        Button(L10n.text("仅添加到列表", en: "Add Only", language: lang)) {
+                            addAccount(andLogin: false, lang: lang)
                         }
                         .buttonStyle(.bordered)
                         .disabled(store.loggingInAccountID != nil)
 
                         Spacer()
 
-                        Text("目录默认存于 ~/.quotabar/codex-profiles/")
+                        Text(L10n.text("目录默认存于 ~/.quotabar/codex-profiles/", en: "Stored in ~/.quotabar/codex-profiles/", language: lang))
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
                     }
@@ -158,7 +171,7 @@ struct SettingsView: View {
         .padding(.top, 4)
     }
 
-    private func addAccount(andLogin: Bool) {
+    private func addAccount(andLogin: Bool, lang: ResolvedLanguage) {
         formError = nil
         do {
             let created = try store.settings.addCodexAccount(
@@ -170,81 +183,149 @@ struct SettingsView: View {
             store.applyConfigurationChanges()
 
             if andLogin {
-                Task { await store.loginCodexAccount(id: created.id) }
+                Task<Void, Never> { await store.loginCodexAccount(id: created.id) }
             }
         } catch {
-            formError = "创建账号目录失败：\(error.localizedDescription)"
+            formError = L10n.text(
+                "创建账号目录失败：\(error.localizedDescription)",
+                en: "Failed to create profile directory: \(error.localizedDescription)",
+                language: lang
+            )
         }
     }
 
     // MARK: - General Tab
 
     @ViewBuilder
-    private func generalTab(settings: AppSettings) -> some View {
+    private func generalTab(settings: AppSettings, lang: ResolvedLanguage) -> some View {
         @Bindable var bindable = settings
         Form {
-            Picker("自动刷新间隔", selection: $bindable.refreshIntervalSeconds) {
-                Text("1 分钟").tag(60)
-                Text("2 分钟").tag(120)
-                Text("3 分钟（推荐）").tag(180)
-                Text("5 分钟").tag(300)
-                Text("10 分钟").tag(600)
-            }
-            .onChange(of: bindable.refreshIntervalSeconds) { _, _ in
-                store.applyConfigurationChanges()
-            }
-
-            Picker("菜单栏显示账号", selection: $bindable.menuBarTarget) {
-                ForEach(settings.codexAccounts) { profile in
-                    Text("Codex · \(profile.name)（上5h / 下7d）")
-                        .tag(MenuBarTarget.codexAccount(id: profile.id))
-                }
-                Text("Antigravity / Gemini（上5h / 下7d）")
-                    .tag(MenuBarTarget.gemini)
-                Text("双平台总览（上 Codex / 下 Gemini）")
-                    .tag(MenuBarTarget.overview)
-            }
-
-            Picker("菜单栏样式", selection: $bindable.menuBarStyle) {
-                ForEach(MenuBarDisplayStyle.allCases) { style in
-                    Text(style.displayName).tag(style)
-                }
-            }
-
-            Picker("邮箱显示方式", selection: $bindable.emailDisplayMode) {
-                ForEach(EmailDisplayMode.allCases) { mode in
-                    Text(mode.displayName).tag(mode)
-                }
-            }
-
-            Toggle("切换 Codex 账号时自动重启 Codex 桌面端", isOn: $bindable.autoRestartCodexOnSwitch)
-
-            Toggle("切换账号后自动在菜单栏显示该账号", isOn: $bindable.pinSwitchedAccountToMenuBar)
-
-            Toggle("开机自动启动", isOn: Binding(
-                get: { settings.launchAtLogin },
-                set: { settings.launchAtLogin = $0 }
-            ))
-            .disabled(!settings.isBundledApp)
-
-            if let error = settings.launchAtLoginError {
-                Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            } else if !settings.isBundledApp {
-                Text("通过 `scripts/build_app.sh` 打包为 QuotaBar.app 运行后即可启用开机自启。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Toggle("演示预览模式（使用模拟多账号数据）", isOn: Binding(
-                get: { settings.demoMode },
-                set: { newValue in
-                    if newValue != settings.demoMode {
-                        store.toggleDemoMode()
+            Section(L10n.text("显示与刷新", en: "Display & Refresh", language: lang)) {
+                Picker(L10n.text("界面语言 / Language", en: "Language", language: lang), selection: $bindable.appLanguage) {
+                    ForEach(AppLanguage.allCases) { option in
+                        Text(option.displayName(in: lang)).tag(option)
                     }
                 }
-            ))
+
+                Picker(L10n.text("自动刷新间隔", en: "Refresh Interval", language: lang), selection: $bindable.refreshIntervalSeconds) {
+                    Text(L10n.text("1 分钟", en: "1 min", language: lang)).tag(60)
+                    Text(L10n.text("2 分钟", en: "2 min", language: lang)).tag(120)
+                    Text(L10n.text("3 分钟（推荐）", en: "3 min (Recommended)", language: lang)).tag(180)
+                    Text(L10n.text("5 分钟", en: "5 min", language: lang)).tag(300)
+                    Text(L10n.text("10 分钟", en: "10 min", language: lang)).tag(600)
+                }
+                .onChange(of: bindable.refreshIntervalSeconds) { _, _ in
+                    store.applyConfigurationChanges()
+                }
+
+                Picker(L10n.text("菜单栏显示账号", en: "Menu Bar Account", language: lang), selection: $bindable.menuBarTarget) {
+                    ForEach(settings.codexAccounts) { profile in
+                        Text(L10n.text(
+                            "Codex · \(profile.name)（上5h / 下7d）",
+                            en: "Codex · \(profile.name) (5h / 7d)",
+                            language: lang
+                        ))
+                        .tag(MenuBarTarget.codexAccount(id: profile.id))
+                    }
+                    Text(L10n.text("Antigravity / Gemini（上5h / 下7d）", en: "Antigravity / Gemini (5h / 7d)", language: lang))
+                        .tag(MenuBarTarget.gemini)
+                    Text(L10n.text("双平台总览（上 Codex / 下 Gemini）", en: "Overview (Codex Top / Gemini Bottom)", language: lang))
+                        .tag(MenuBarTarget.overview)
+                }
+
+                Picker(L10n.text("菜单栏样式", en: "Menu Bar Style", language: lang), selection: $bindable.menuBarStyle) {
+                    ForEach(MenuBarDisplayStyle.allCases) { style in
+                        Text(style.displayName).tag(style)
+                    }
+                }
+
+                Picker(L10n.text("邮箱显示方式", en: "Email Privacy", language: lang), selection: $bindable.emailDisplayMode) {
+                    ForEach(EmailDisplayMode.allCases) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+            }
+
+            Section(L10n.text("行为与系统", en: "Behavior & System", language: lang)) {
+                Toggle(
+                    L10n.text("切换 Codex 账号时自动重启 Codex 桌面端", en: "Auto-restart Codex Desktop on account switch", language: lang),
+                    isOn: $bindable.autoRestartCodexOnSwitch
+                )
+
+                Toggle(
+                    L10n.text("切换账号后自动在菜单栏显示该账号", en: "Pin switched account to menu bar automatically", language: lang),
+                    isOn: $bindable.pinSwitchedAccountToMenuBar
+                )
+
+                Toggle(L10n.text("开机自动启动", en: "Launch at Login", language: lang), isOn: Binding(
+                    get: { settings.launchAtLogin },
+                    set: { settings.launchAtLogin = $0 }
+                ))
+                .disabled(!settings.isBundledApp)
+
+                if let error = settings.launchAtLoginError {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                } else if !settings.isBundledApp {
+                    Text(L10n.text(
+                        "通过 `scripts/build_app.sh` 打包为 QuotaBar.app 运行后即可启用开机自启。",
+                        en: "Run from the packaged QuotaBar.app bundle to enable Launch at Login.",
+                        language: lang
+                    ))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+
+                Toggle(L10n.text("演示预览模式（使用模拟多账号数据）", en: "Demo Mode (Preview mock data)", language: lang), isOn: Binding(
+                    get: { settings.demoMode },
+                    set: { newValue in
+                        if newValue != settings.demoMode {
+                            store.toggleDemoMode()
+                        }
+                    }
+                ))
+            }
+
+            Section(L10n.text("关于与更新", en: "About & Updates", language: lang)) {
+                HStack {
+                    Text("QuotaBar v\(settings.currentAppVersion)")
+                        .font(.callout.weight(.medium))
+
+                    Spacer()
+
+                    if let update = store.availableUpdate {
+                        Button(L10n.text("下载 \(update.tagName)", en: "Download \(update.tagName)", language: lang)) {
+                            NSWorkspace.shared.open(update.htmlURL)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+
+                    Button(store.isCheckingUpdates
+                           ? L10n.text("检查中…", en: "Checking…", language: lang)
+                           : L10n.text("检查更新", en: "Check for Updates", language: lang)) {
+                        Task<Void, Never> { await store.checkForUpdates(manual: true) }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(store.isCheckingUpdates)
+
+                    Button("GitHub") {
+                        if let url = URL(string: "https://github.com/\(UpdateChecker.defaultRepository)") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.callout)
+                }
+
+                if let status = store.updateStatusMessage {
+                    Text(status)
+                        .font(.caption)
+                        .foregroundStyle(store.availableUpdate != nil ? Color.accentColor : .secondary)
+                }
+            }
         }
         .formStyle(.grouped)
     }
@@ -252,16 +333,16 @@ struct SettingsView: View {
     // MARK: - Providers Tab
 
     @ViewBuilder
-    private func providersTab(settings: AppSettings) -> some View {
+    private func providersTab(settings: AppSettings, lang: ResolvedLanguage) -> some View {
         @Bindable var bindable = settings
         Form {
-            Section("Codex（支持 Codex 桌面端 / 多账号）") {
-                Toggle("启用 Codex 监控", isOn: $bindable.codexEnabled)
+            Section(L10n.text("Codex（支持 Codex 桌面端 / 多账号）", en: "Codex (Desktop App / Multi-Account)", language: lang)) {
+                Toggle(L10n.text("启用 Codex 监控", en: "Enable Codex Monitoring", language: lang), isOn: $bindable.codexEnabled)
                     .onChange(of: bindable.codexEnabled) { _, _ in
                         store.applyConfigurationChanges()
                     }
 
-                Picker("采集模式", selection: $bindable.codexSourceMode) {
+                Picker(L10n.text("采集模式", en: "Source Mode", language: lang), selection: $bindable.codexSourceMode) {
                     ForEach(CodexSourceMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
                     }
@@ -272,20 +353,20 @@ struct SettingsView: View {
                 }
 
                 TextField(
-                    "codex 可执行路径（留空自动查找 Codex.app）",
+                    L10n.text("codex 可执行路径（留空自动查找 Codex.app）", en: "codex binary path (blank = auto-detect Codex.app)", language: lang),
                     text: $bindable.codexCustomBinaryPath
                 )
                 .disabled(!bindable.codexEnabled)
                 .onSubmit { store.applyConfigurationChanges() }
             }
 
-            Section("Antigravity / Gemini（支持桌面端共享登录态）") {
-                Toggle("启用 Antigravity / Gemini 监控", isOn: $bindable.geminiEnabled)
+            Section(L10n.text("Antigravity / Gemini（支持桌面端共享登录态）", en: "Antigravity / Gemini (Shared Desktop Login)", language: lang)) {
+                Toggle(L10n.text("启用 Antigravity / Gemini 监控", en: "Enable Antigravity / Gemini Monitoring", language: lang), isOn: $bindable.geminiEnabled)
                     .onChange(of: bindable.geminiEnabled) { _, _ in
                         store.applyConfigurationChanges()
                     }
 
-                Picker("采集模式", selection: $bindable.geminiSourceMode) {
+                Picker(L10n.text("采集模式", en: "Source Mode", language: lang), selection: $bindable.geminiSourceMode) {
                     ForEach(GeminiSourceMode.allCases) { mode in
                         Text(mode.displayName).tag(mode)
                     }
@@ -296,41 +377,52 @@ struct SettingsView: View {
                 }
 
                 TextField(
-                    "agy 路径（留空自动查找 ~/.local/bin/agy）",
+                    L10n.text("agy 路径（留空自动查找 ~/.local/bin/agy）", en: "agy binary path (blank = ~/.local/bin/agy)", language: lang),
                     text: $bindable.agyCustomBinaryPath
                 )
                 .disabled(!bindable.geminiEnabled)
                 .onSubmit { store.applyConfigurationChanges() }
 
                 if bindable.geminiSourceMode != .antigravityCLI {
-                    TextField("Gemini CLI 目录（默认 ~/.gemini）", text: $bindable.geminiCustomHomePath)
-                        .disabled(!bindable.geminiEnabled)
-                        .onSubmit { store.applyConfigurationChanges() }
+                    TextField(
+                        L10n.text("Gemini CLI 目录（默认 ~/.gemini）", en: "Gemini CLI directory (default ~/.gemini)", language: lang),
+                        text: $bindable.geminiCustomHomePath
+                    )
+                    .disabled(!bindable.geminiEnabled)
+                    .onSubmit { store.applyConfigurationChanges() }
                 }
             }
 
-            Section("网络代理（供 agy / codex 子进程使用）") {
+            Section(L10n.text("网络代理（供 agy / codex 子进程使用）", en: "Network Proxy (for agy / codex subprocesses)", language: lang)) {
                 TextField(
-                    "代理地址（留空自动读取 macOS 系统代理，如 http://127.0.0.1:7890）",
+                    L10n.text("代理地址（留空自动读取 macOS 系统代理，如 http://127.0.0.1:7890）", en: "Proxy URL (blank = auto-detect macOS System Proxy)", language: lang),
                     text: $bindable.customProxyURL
                 )
                 .onSubmit { store.applyConfigurationChanges() }
 
                 if let detected = SystemProxyDetector.detectSystemProxy().summary {
-                    Text("已自动检测到 macOS 系统代理：\(detected)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(L10n.text(
+                        "已自动检测到 macOS 系统代理：\(detected)",
+                        en: "Detected macOS System Proxy: \(detected)",
+                        language: lang
+                    ))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 } else {
-                    Text("当前未开启 macOS 系统代理（若使用 TUN 模式可直接留空）。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(L10n.text(
+                        "当前未开启 macOS 系统代理（若使用 TUN 模式可直接留空）。",
+                        en: "No macOS System Proxy detected (leave empty if using direct/TUN mode).",
+                        language: lang
+                    ))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
             }
 
             Section {
                 HStack {
                     Spacer()
-                    Button("应用并立即刷新") {
+                    Button(L10n.text("应用并立即刷新", en: "Apply & Refresh Now", language: lang)) {
                         store.applyConfigurationChanges()
                     }
                     .buttonStyle(.borderedProminent)
@@ -343,36 +435,44 @@ struct SettingsView: View {
     // MARK: - Notifications Tab
 
     @ViewBuilder
-    private func notificationsTab(settings: AppSettings) -> some View {
+    private func notificationsTab(settings: AppSettings, lang: ResolvedLanguage) -> some View {
         @Bindable var bindable = settings
         Form {
-            Section("iPhone 手机推送提醒（Bark）") {
-                Toggle("启用 Bark 手机推送", isOn: $bindable.barkEnabled)
+            Section(L10n.text("iPhone 手机推送提醒（Bark）", en: "iPhone Push Notifications (Bark)", language: lang)) {
+                Toggle(L10n.text("启用 Bark 手机推送", en: "Enable Bark iPhone Push", language: lang), isOn: $bindable.barkEnabled)
 
-                SecureField("Bark 推送链接（如 https://api.day.app/你的Key/）", text: $bindable.barkURL)
-                    .disabled(!bindable.barkEnabled)
+                SecureField(
+                    L10n.text("Bark 推送链接（如 https://api.day.app/你的Key/）", en: "Bark URL or Device Key (e.g., https://api.day.app/<Key>/)", language: lang),
+                    text: $bindable.barkURL
+                )
+                .disabled(!bindable.barkEnabled)
 
-                Toggle("严重不足 / 耗尽时使用 iOS 时效性通知（可穿透专注模式）", isOn: $bindable.barkTimeSensitiveForCritical)
-                    .disabled(!bindable.barkEnabled)
+                Toggle(
+                    L10n.text("严重不足 / 耗尽时使用 iOS 时效性通知（可穿透专注模式）", en: "Use iOS Time-Sensitive alerts for critical / 0% quota", language: lang),
+                    isOn: $bindable.barkTimeSensitiveForCritical
+                )
+                .disabled(!bindable.barkEnabled)
 
-                Picker("iPhone 提示音", selection: $bindable.barkSound) {
-                    Text("系统默认").tag("")
-                    Text("清脆铃声 (bell)").tag("bell")
-                    Text("玻璃清音 (glass)").tag("glass")
-                    Text("电报提示 (telegraph)").tag("telegraph")
-                    Text("柔和琴音 (minuet)").tag("minuet")
-                    Text("静音 (silence)").tag("silence")
+                Picker(L10n.text("iPhone 提示音", en: "iPhone Alert Sound", language: lang), selection: $bindable.barkSound) {
+                    Text(L10n.text("系统默认", en: "System Default", language: lang)).tag("")
+                    Text(L10n.text("清脆铃声 (bell)", en: "Bell (bell)", language: lang)).tag("bell")
+                    Text(L10n.text("玻璃清音 (glass)", en: "Glass (glass)", language: lang)).tag("glass")
+                    Text(L10n.text("电报提示 (telegraph)", en: "Telegraph (telegraph)", language: lang)).tag("telegraph")
+                    Text(L10n.text("柔和琴音 (minuet)", en: "Minuet (minuet)", language: lang)).tag("minuet")
+                    Text(L10n.text("静音 (silence)", en: "Silent (silence)", language: lang)).tag("silence")
                 }
                 .disabled(!bindable.barkEnabled)
 
                 HStack(spacing: 8) {
-                    Button(store.isSendingBark ? "发送中…" : "发送测试推送") {
+                    Button(store.isSendingBark
+                           ? L10n.text("发送中…", en: "Sending…", language: lang)
+                           : L10n.text("发送测试推送", en: "Send Test Push", language: lang)) {
                         Task<Void, Never> { await store.sendBarkTest() }
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(!bindable.isBarkReady || store.isSendingBark)
 
-                    Button("推送当前额度摘要") {
+                    Button(L10n.text("推送当前额度摘要", en: "Push Quota Summary", language: lang)) {
                         Task<Void, Never> { await store.sendBarkSummaryToPhone() }
                     }
                     .buttonStyle(.bordered)
@@ -385,17 +485,21 @@ struct SettingsView: View {
                         .foregroundStyle(store.barkFeedbackIsError ? .red : .green)
                 }
 
-                Text("用法：在 iPhone App Store 免费安装 Bark，打开后复制页面顶部的推送链接粘贴到上方即可（链接安全存于 macOS Keychain）。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(L10n.text(
+                    "用法：在 iPhone App Store 免费安装 Bark，打开后复制页面顶部的推送链接粘贴到上方即可（链接安全存于 macOS Keychain）。",
+                    en: "Install free Bark from the iOS App Store, copy your push URL, and paste it above (stored securely in macOS Keychain).",
+                    language: lang
+                ))
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
 
-            Section("预警触发规则（Mac 与 iPhone 共用）") {
+            Section(L10n.text("预警触发规则（Mac 与 iPhone 共用）", en: "Alert Thresholds (Mac & iPhone)", language: lang)) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("预警阈值（橙色）")
+                        Text(L10n.text("预警阈值（橙色）", en: "Warning Threshold (Orange)", language: lang))
                         Spacer()
-                        Text("剩余 ≤ \(Int(bindable.warningThresholdPercent))%")
+                        Text(L10n.text("剩余 ≤ \(Int(bindable.warningThresholdPercent))%", en: "≤ \(Int(bindable.warningThresholdPercent))% left", language: lang))
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
@@ -409,9 +513,9 @@ struct SettingsView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("严重阈值（红色）")
+                        Text(L10n.text("严重阈值（红色）", en: "Critical Threshold (Red)", language: lang))
                         Spacer()
-                        Text("剩余 ≤ \(Int(bindable.criticalThresholdPercent))%")
+                        Text(L10n.text("剩余 ≤ \(Int(bindable.criticalThresholdPercent))%", en: "≤ \(Int(bindable.criticalThresholdPercent))% left", language: lang))
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
@@ -423,11 +527,14 @@ struct SettingsView: View {
                         }
                 }
 
-                Toggle("窗口重置恢复时推送提醒", isOn: $bindable.notifyOnReset)
+                Toggle(
+                    L10n.text("窗口重置恢复时推送提醒", en: "Notify when quota window resets", language: lang),
+                    isOn: $bindable.notifyOnReset
+                )
             }
 
-            Section("macOS 本地通知") {
-                Toggle("启用 macOS 系统通知", isOn: $bindable.notificationsEnabled)
+            Section(L10n.text("macOS 本地通知", en: "macOS Local Notifications", language: lang)) {
+                Toggle(L10n.text("启用 macOS 系统通知", en: "Enable macOS System Notifications", language: lang), isOn: $bindable.notificationsEnabled)
                     .onChange(of: bindable.notificationsEnabled) { _, enabled in
                         if enabled {
                             store.notifications.requestAuthorizationIfNeeded()
@@ -436,12 +543,16 @@ struct SettingsView: View {
 
                 HStack {
                     if !store.notifications.isSupported {
-                        Text("需运行打包后的 QuotaBar.app 才能发送 macOS 系统通知。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text(L10n.text(
+                            "需运行打包后的 QuotaBar.app 才能发送 macOS 系统通知。",
+                            en: "Launch the packaged QuotaBar.app bundle to enable macOS notifications.",
+                            language: lang
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("发送 Mac 本地测试") {
+                    Button(L10n.text("发送 Mac 本地测试", en: "Send Local Test", language: lang)) {
                         store.notifications.sendTestNotification()
                     }
                     .disabled(!store.notifications.isSupported || !bindable.notificationsEnabled)
@@ -456,6 +567,7 @@ private struct CodexAccountRowView: View {
     let profile: CodexAccountProfile
     let state: ProviderLoadState
     let emailDisplayMode: EmailDisplayMode
+    let lang: ResolvedLanguage
     let isLoggingIn: Bool
     let disableLoginActions: Bool
     let onToggle: (Bool) -> Void
@@ -482,20 +594,20 @@ private struct CodexAccountRowView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     if isEditingName {
-                        TextField("输入账号名称", text: $draftName)
+                        TextField(L10n.text("输入账号名称", en: "Account name", language: lang), text: $draftName)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(size: 12))
                             .frame(maxWidth: 160)
                             .focused($isNameFieldFocused)
                             .onSubmit { commitRename() }
 
-                        Button("保存") {
+                        Button(L10n.text("保存", en: "Save", language: lang)) {
                             commitRename()
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.mini)
 
-                        Button("取消") {
+                        Button(L10n.text("取消", en: "Cancel", language: lang)) {
                             isEditingName = false
                         }
                         .buttonStyle(.borderless)
@@ -511,14 +623,14 @@ private struct CodexAccountRowView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
-                        .help("自定义账号名称")
+                        .help(L10n.text("自定义账号名称", en: "Rename account", language: lang))
 
                         if profile.isDefaultDesktop {
-                            badge("桌面端默认", color: .teal)
+                            badge(L10n.text("桌面端默认", en: "Desktop Default", language: lang), color: .teal)
                         } else if CodexProfileManager.hasAuthFile(for: profile) || state.snapshot != nil {
-                            badge("已登录", color: .green)
+                            badge(L10n.text("已登录", en: "Signed In", language: lang), color: .green)
                         } else {
-                            badge("待登录", color: .orange)
+                            badge(L10n.text("待登录", en: "Sign-In Needed", language: lang), color: .orange)
                         }
 
                         if let plan = state.snapshot?.account.planName {
@@ -547,19 +659,27 @@ private struct CodexAccountRowView: View {
             Spacer()
 
             if !profile.isDefaultDesktop {
-                Button(isLoggingIn ? "登录中…" : (CodexProfileManager.hasAuthFile(for: profile) ? "重登" : "浏览器登录")) {
+                Button(isLoggingIn
+                       ? L10n.text("登录中…", en: "Signing in…", language: lang)
+                       : (CodexProfileManager.hasAuthFile(for: profile)
+                          ? L10n.text("重登", en: "Re-login", language: lang)
+                          : L10n.text("浏览器登录", en: "Sign In", language: lang))) {
                     onLogin()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .disabled(disableLoginActions)
 
-                Button("导入当前凭证") {
+                Button(L10n.text("导入当前凭证", en: "Import Current", language: lang)) {
                     onImportCurrentAuth()
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .help("复制当前 Codex 桌面端的 ~/.codex/auth.json 到此隔离目录（无需 codex 命令）")
+                .help(L10n.text(
+                    "复制当前 Codex 桌面端的 ~/.codex/auth.json 到此隔离目录（无需 codex 命令）",
+                    en: "Copy active ~/.codex/auth.json into this isolated folder",
+                    language: lang
+                ))
                 .disabled(disableLoginActions)
             }
 
@@ -568,14 +688,14 @@ private struct CodexAccountRowView: View {
                     .font(.system(size: 11))
             }
             .buttonStyle(.borderless)
-            .help("在 Finder 中查看目录")
+            .help(L10n.text("在 Finder 中查看目录", en: "Reveal in Finder", language: lang))
 
             Button(action: onRefresh) {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 11))
             }
             .buttonStyle(.borderless)
-            .help("立即刷新此账号")
+            .help(L10n.text("立即刷新此账号", en: "Refresh account", language: lang))
 
             if let onDelete {
                 Button(action: onDelete) {
@@ -584,7 +704,7 @@ private struct CodexAccountRowView: View {
                         .foregroundStyle(.red)
                 }
                 .buttonStyle(.borderless)
-                .help("移除此账号")
+                .help(L10n.text("移除此账号", en: "Remove account", language: lang))
             }
         }
         .padding(.vertical, 3)

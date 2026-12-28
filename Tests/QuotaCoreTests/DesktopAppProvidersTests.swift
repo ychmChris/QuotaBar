@@ -86,9 +86,9 @@ struct DesktopAppProvidersTests {
         #expect(snapshot.account.email == "desktop.user@example.com")
         #expect(snapshot.account.planName == "Plus")
         #expect(snapshot.windows.count == 2)
-        #expect(snapshot.windows[0].title == "5h 窗口")
+        #expect(snapshot.windows[0].title.hasPrefix("5h "))
         #expect(snapshot.windows[0].remainingPercent == 82)
-        #expect(snapshot.windows[1].title == "7d 周期")
+        #expect(snapshot.windows[1].title.hasPrefix("7d "))
         #expect(snapshot.windows[1].remainingPercent == 58)
     }
 

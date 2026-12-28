@@ -42,8 +42,14 @@ final class QuotaStore {
     var barkFeedbackMessage: String?
     var barkFeedbackIsError: Bool = false
 
+    /// GitHub Releases update check state.
+    var availableUpdate: ReleaseInfo?
+    var isCheckingUpdates: Bool = false
+    var updateStatusMessage: String?
+
     private let httpClient: HTTPClient
     private let subprocessRunner: SubprocessRunner
+    private let updateChecker: UpdateChecker
     private var codexProviders: [String: CodexQuotaProvider] = [:]
     private var antigravityProvider: AntigravityQuotaProvider
     private var geminiOAuthProvider: GeminiQuotaProvider
@@ -60,6 +66,7 @@ final class QuotaStore {
         self.settings = settings
         self.httpClient = httpClient
         self.subprocessRunner = subprocessRunner
+        self.updateChecker = UpdateChecker(httpClient: httpClient)
         self.antigravityProvider = AntigravityQuotaProvider(
             customBinaryPath: settings.agyCustomBinaryPath,
             customProxyURL: settings.customProxyURL,
@@ -245,6 +252,62 @@ final class QuotaStore {
 
         Task {
             await refreshAll()
+        }
+        Task {
+            await checkForUpdatesIfDue()
+        }
+    }
+
+    func checkForUpdatesIfDue() async {
+        if let lastCheck = settings.lastUpdateCheckDate,
+           Date().timeIntervalSince(lastCheck) < 24 * 3600 {
+            return
+        }
+        await checkForUpdates(manual: false)
+    }
+
+    func checkForUpdates(manual: Bool) async {
+        guard !isCheckingUpdates else { return }
+        isCheckingUpdates = true
+        if manual {
+            updateStatusMessage = nil
+        }
+        defer { isCheckingUpdates = false }
+
+        do {
+            let result = try await updateChecker.checkForUpdate(currentVersionString: settings.currentAppVersion)
+            settings.lastUpdateCheckDate = Date()
+            switch result {
+            case .updateAvailable(let release):
+                availableUpdate = release
+                updateStatusMessage = L10n.text(
+                    "发现新版本 \(release.tagName)",
+                    en: "New version \(release.tagName) available"
+                )
+            case .upToDate(let current):
+                availableUpdate = nil
+                if manual {
+                    updateStatusMessage = L10n.text(
+                        "当前已是最新版本（v\(current.description)）",
+                        en: "You are up to date (v\(current.description))"
+                    )
+                }
+            case .noReleasesPublished:
+                availableUpdate = nil
+                if manual {
+                    updateStatusMessage = L10n.text(
+                        "仓库尚未发布正式 Release（当前 v\(settings.currentAppVersion)）",
+                        en: "No GitHub Releases published yet (current v\(settings.currentAppVersion))"
+                    )
+                }
+            }
+        } catch {
+            if manual {
+                updateStatusMessage = L10n.text(
+                    "检查更新失败：\(error.localizedDescription)",
+                    en: "Update check failed: \(error.localizedDescription)"
+                )
+            }
         }
     }
 

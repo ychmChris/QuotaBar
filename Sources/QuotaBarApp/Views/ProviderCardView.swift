@@ -73,19 +73,21 @@ struct ProviderCardView: View {
 
                 footerRow(snapshot: snapshot)
             } else if isLoggingIn {
+                let lang = settings.resolvedLanguage
                 HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.small)
-                    Text("请在弹出的浏览器中完成登录…")
+                    Text(L10n.text("请在弹出的浏览器中完成登录…", en: "Complete sign-in in your browser…", language: lang))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 6)
             } else if state.isLoading {
+                let lang = settings.resolvedLanguage
                 HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.small)
-                    Text("正在读取 \(displayTitle) 额度…")
+                    Text(L10n.text("正在读取 \(displayTitle) 额度…", en: "Fetching \(displayTitle) quota…", language: lang))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -93,7 +95,7 @@ struct ProviderCardView: View {
             } else if let error = state.error {
                 errorPlaceholder(error: error)
             } else {
-                Text("等待刷新…")
+                Text(L10n.text("等待刷新…", en: "Waiting to refresh…", language: settings.resolvedLanguage))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 4)
@@ -135,7 +137,7 @@ struct ProviderCardView: View {
                     }
 
                     if isActiveDesktopAccount {
-                        Text("使用中")
+                        Text(L10n.text("使用中", en: "Active", language: settings.resolvedLanguage))
                             .font(.system(size: 9.5, weight: .semibold))
                             .padding(.horizontal, 5.5)
                             .padding(.vertical, 1.5)
@@ -159,6 +161,7 @@ struct ProviderCardView: View {
             Spacer()
 
             if let onPinToMenuBar {
+                let lang = settings.resolvedLanguage
                 Button(action: onPinToMenuBar) {
                     Image(systemName: isPinnedToMenuBar ? "pin.fill" : "pin")
                         .font(.system(size: 11, weight: .medium))
@@ -167,7 +170,9 @@ struct ProviderCardView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(isPinnedToMenuBar ? "当前在菜单栏显示此账号（上5h / 下7d）" : "固定到菜单栏显示（上5h / 下7d）")
+                .help(isPinnedToMenuBar
+                      ? L10n.text("当前在菜单栏显示此账号（上5h / 下7d）", en: "Pinned to menu bar (5h top / 7d bottom)", language: lang)
+                      : L10n.text("固定到菜单栏显示（上5h / 下7d）", en: "Pin to menu bar (5h top / 7d bottom)", language: lang))
             }
 
             Button(action: onRefresh) {
@@ -184,7 +189,7 @@ struct ProviderCardView: View {
                 }
             }
             .buttonStyle(.plain)
-            .help("刷新 \(displayTitle)")
+            .help(L10n.text("刷新 \(displayTitle)", en: "Refresh \(displayTitle)", language: settings.resolvedLanguage))
             .disabled(state.isLoading || isLoggingIn)
         }
     }
@@ -239,8 +244,11 @@ struct ProviderCardView: View {
             }
 
             HStack(spacing: 8) {
+                let lang = settings.resolvedLanguage
                 if let installCmd = error.suggestedInstallCommand {
-                    Button(copiedInstallCommand ? "已复制命令 ✓" : "复制安装命令") {
+                    Button(copiedInstallCommand
+                           ? L10n.text("已复制命令 ✓", en: "Copied ✓", language: lang)
+                           : L10n.text("复制安装命令", en: "Copy Install Command", language: lang)) {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(installCmd, forType: .string)
                         copiedInstallCommand = true
@@ -253,14 +261,16 @@ struct ProviderCardView: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                 } else if let onLogin {
-                    Button("浏览器登录") {
+                    Button(L10n.text("浏览器登录", en: "Sign In", language: lang)) {
                         onLogin()
                     }
                     .font(.system(size: 11))
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                 } else {
-                    Button(desktopAppExists ? "打开桌面端" : "打开配置目录") {
+                    Button(desktopAppExists
+                           ? L10n.text("打开桌面端", en: "Open App", language: lang)
+                           : L10n.text("打开配置目录", en: "Open Folder", language: lang)) {
                         openDesktopAppOrConfig()
                     }
                     .font(.system(size: 11))
@@ -268,14 +278,14 @@ struct ProviderCardView: View {
                     .controlSize(.small)
                 }
 
-                Button("重试") {
+                Button(L10n.text("重试", en: "Retry", language: lang)) {
                     onRefresh()
                 }
                 .font(.system(size: 11))
                 .buttonStyle(.bordered)
                 .controlSize(.small)
 
-                Button("复制报错") {
+                Button(L10n.text("复制报错", en: "Copy Error", language: lang)) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(error.localizedDescription, forType: .string)
                 }
@@ -310,7 +320,8 @@ struct ProviderCardView: View {
     }
 
     private func footerRow(snapshot: QuotaSnapshot) -> some View {
-        HStack(spacing: 6) {
+        let lang = settings.resolvedLanguage
+        return HStack(spacing: 6) {
             Label(snapshot.source.badgeText, systemImage: sourceIcon(snapshot.source))
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
@@ -318,9 +329,13 @@ struct ProviderCardView: View {
             if let usage = snapshot.tokenUsage {
                 Text("·")
                     .foregroundStyle(.quaternary)
-                Text("最近会话 \(TimeFormatting.compactTokenCount(usage.totalTokens)) tok")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                Text(L10n.text(
+                    "最近会话 \(TimeFormatting.compactTokenCount(usage.totalTokens)) tok",
+                    en: "Last session \(TimeFormatting.compactTokenCount(usage.totalTokens)) tok",
+                    language: lang
+                ))
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
             }
 
             Spacer()
@@ -332,11 +347,11 @@ struct ProviderCardView: View {
                             ProgressView()
                                 .controlSize(.mini)
                                 .scaleEffect(0.75)
-                            Text("切换中…")
+                            Text(L10n.text("切换中…", en: "Switching…", language: lang))
                         } else {
                             Image(systemName: "arrow.triangle.2.circlepath")
                                 .font(.system(size: 9.5, weight: .semibold))
-                            Text("切换账号")
+                            Text(L10n.text("切换账号", en: "Switch", language: lang))
                         }
                     }
                     .font(.system(size: 10.5, weight: .medium))
@@ -344,9 +359,9 @@ struct ProviderCardView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.mini)
                 .disabled(disableSwitchAction)
-                .help("将 Codex 桌面端切换到此账号并自动重启生效")
+                .help(L10n.text("将 Codex 桌面端切换到此账号并自动重启生效", en: "Switch Codex Desktop to this account and restart", language: lang))
             } else {
-                Text(TimeFormatting.relativeUpdatedString(for: snapshot.fetchedAt))
+                Text(TimeFormatting.relativeUpdatedString(for: snapshot.fetchedAt, language: lang))
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
             }
@@ -389,6 +404,7 @@ private struct QuotaWindowRow: View {
     }
 
     var body: some View {
+        let lang = settings.resolvedLanguage
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text(window.title)
@@ -403,9 +419,13 @@ private struct QuotaWindowRow: View {
 
                 Spacer()
 
-                Text("剩余 \(Int(window.remainingPercent.rounded()))%")
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(barColor)
+                Text(L10n.text(
+                    "剩余 \(Int(window.remainingPercent.rounded()))%",
+                    en: "\(Int(window.remainingPercent.rounded()))% left",
+                    language: lang
+                ))
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .foregroundStyle(barColor)
             }
 
             GeometryReader { geo in
@@ -420,18 +440,28 @@ private struct QuotaWindowRow: View {
             .frame(height: 6)
 
             HStack {
-                Text("已用 \(Int(window.usedPercent.rounded()))%")
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.tertiary)
+                Text(L10n.text(
+                    "已用 \(Int(window.usedPercent.rounded()))%",
+                    en: "\(Int(window.usedPercent.rounded()))% used",
+                    language: lang
+                ))
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.tertiary)
 
                 Spacer()
 
                 if let resetsAt = window.resetsAt {
-                    Text("\(TimeFormatting.countdown(until: resetsAt)) 后重置 · \(TimeFormatting.resetClockString(for: resetsAt))")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
+                    let countdown = TimeFormatting.countdown(until: resetsAt, language: lang)
+                    let clock = TimeFormatting.resetClockString(for: resetsAt, language: lang)
+                    Text(L10n.text(
+                        "\(countdown) 后重置 · \(clock)",
+                        en: "Resets in \(countdown) · \(clock)",
+                        language: lang
+                    ))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
                 } else if window.usedPercent <= 0.5 {
-                    Text("满额未使用")
+                    Text(L10n.text("满额未使用", en: "Full quota", language: lang))
                         .font(.system(size: 10))
                         .foregroundStyle(.tertiary)
                 }

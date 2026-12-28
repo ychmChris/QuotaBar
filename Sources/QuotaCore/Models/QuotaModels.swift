@@ -33,10 +33,10 @@ public enum CodexSourceMode: String, CaseIterable, Codable, Sendable, Identifiab
 
     public var displayName: String {
         switch self {
-        case .auto: "自动（桌面端 App Server → auth.json → 本地日志）"
-        case .desktopAppServer: "仅 Codex 桌面端 / CLI（app-server）"
-        case .apiOnly: "仅直接 API（~/.codex/auth.json）"
-        case .localLogsOnly: "仅本地日志（~/.codex/sessions）"
+        case .auto: L10n.text("自动（桌面端 App Server → auth.json → 本地日志）", en: "Auto (Desktop App Server → auth.json → Local Logs)")
+        case .desktopAppServer: L10n.text("仅 Codex 桌面端 / CLI（app-server）", en: "Codex Desktop / CLI Only (app-server)")
+        case .apiOnly: L10n.text("仅直接 API（~/.codex/auth.json）", en: "Direct API Only (~/.codex/auth.json)")
+        case .localLogsOnly: L10n.text("仅本地日志（~/.codex/sessions）", en: "Local Session Logs Only (~/.codex/sessions)")
         }
     }
 }
@@ -51,9 +51,9 @@ public enum GeminiSourceMode: String, CaseIterable, Codable, Sendable, Identifia
 
     public var displayName: String {
         switch self {
-        case .auto: "自动（Antigravity agy → Gemini CLI OAuth）"
-        case .antigravityCLI: "仅 Antigravity 桌面端（agy usage）"
-        case .geminiCLIOAuth: "仅 Gemini CLI（~/.gemini/oauth_creds.json）"
+        case .auto: L10n.text("自动（Antigravity agy → Gemini CLI OAuth）", en: "Auto (Antigravity agy → Gemini CLI OAuth)")
+        case .antigravityCLI: L10n.text("仅 Antigravity 桌面端（agy usage）", en: "Antigravity Desktop Only (agy usage)")
+        case .geminiCLIOAuth: L10n.text("仅 Gemini CLI（~/.gemini/oauth_creds.json）", en: "Gemini CLI Only (~/.gemini/oauth_creds.json)")
         }
     }
 }
@@ -67,10 +67,10 @@ public enum DataSourceKind: String, Codable, Sendable, Equatable {
 
     public var badgeText: String {
         switch self {
-        case .desktopApp: "桌面端直连"
-        case .liveAPI: "实时 API"
-        case .localLogs: "本地日志"
-        case .demo: "演示数据"
+        case .desktopApp: L10n.text("桌面端直连", en: "Desktop App")
+        case .liveAPI: L10n.text("实时 API", en: "Live API")
+        case .localLogs: L10n.text("本地日志", en: "Local Logs")
+        case .demo: L10n.text("演示数据", en: "Demo")
         }
     }
 }
@@ -85,9 +85,9 @@ public enum EmailDisplayMode: String, CaseIterable, Codable, Sendable, Identifia
 
     public var displayName: String {
         switch self {
-        case .masked: "隐私脱敏（a***@gmail.com）"
-        case .full: "完整显示"
-        case .hidden: "完全隐藏"
+        case .masked: L10n.text("隐私脱敏（a***@gmail.com）", en: "Masked (a***@gmail.com)")
+        case .full: L10n.text("完整显示", en: "Show Full Email")
+        case .hidden: L10n.text("完全隐藏", en: "Hidden")
         }
     }
 }
