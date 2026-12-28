@@ -790,6 +790,7 @@ final class QuotaStore {
 
     private func loadDemoSnapshots() {
         let now = Date()
+        let lang = settings.resolvedLanguage
         let accounts = displayedCodexAccounts
         if activeCodexAccountID == nil || !accounts.contains(where: { $0.id == activeCodexAccountID }) {
             activeCodexAccountID = accounts.first?.id
@@ -797,69 +798,76 @@ final class QuotaStore {
 
         for (index, profile) in accounts.enumerated() {
             let isFirst = index == 0
-            let snapshot = QuotaSnapshot(
-                provider: .codex,
-                source: .demo,
-                account: AccountInfo(
-                    email: isFirst ? "main@example.com" : "backup@example.com",
-                    planName: isFirst ? "Plus" : "Pro"
-                ),
-                windows: [
-                    QuotaWindow(
-                        id: "codex-primary",
-                        title: "5h 窗口",
-                        subtitle: "短期滚动限额",
-                        usedPercent: isFirst ? 34 : 8,
-                        resetsAt: now.addingTimeInterval(isFirst ? 2 * 3600 + 18 * 60 : 4 * 3600 + 45 * 60),
-                        windowSeconds: 18_000
-                    ),
-                    QuotaWindow(
-                        id: "codex-secondary",
-                        title: "7d 周期",
-                        subtitle: "每周总限额",
-                        usedPercent: isFirst ? 61 : 19,
-                        resetsAt: now.addingTimeInterval(3 * 86_400 + 5 * 3600),
-                        windowSeconds: 604_800
-                    )
-                ],
-                tokenUsage: isFirst ? TokenUsageSummary(
+            let account = AccountInfo(
+                email: isFirst ? "main@example.com" : "backup@example.com",
+                planName: isFirst ? "Plus" : "Pro"
+            )
+            let primaryOffset: TimeInterval = isFirst ? 8_280 : 17_100
+            let secondaryOffset: TimeInterval = 277_200
+            let primaryWindow = QuotaWindow(
+                id: "codex-primary",
+                title: L10n.text("5h 窗口", en: "5h Window", language: lang),
+                subtitle: L10n.text("短期滚动限额", en: "Short-term rolling window", language: lang),
+                usedPercent: isFirst ? 34.0 : 8.0,
+                resetsAt: now.addingTimeInterval(primaryOffset),
+                windowSeconds: 18_000
+            )
+            let secondaryWindow = QuotaWindow(
+                id: "codex-secondary",
+                title: L10n.text("7d 周期", en: "7d Limit", language: lang),
+                subtitle: L10n.text("每周总限额", en: "Weekly quota", language: lang),
+                usedPercent: isFirst ? 61.0 : 19.0,
+                resetsAt: now.addingTimeInterval(secondaryOffset),
+                windowSeconds: 604_800
+            )
+            let tokenUsage: TokenUsageSummary? = isFirst
+                ? TokenUsageSummary(
                     inputTokens: 48_200,
                     cachedInputTokens: 31_400,
                     outputTokens: 9_850,
                     totalTokens: 58_050
-                ) : nil,
+                )
+                : nil
+
+            let snapshot = QuotaSnapshot(
+                provider: .codex,
+                source: .demo,
+                account: account,
+                windows: [primaryWindow, secondaryWindow],
+                tokenUsage: tokenUsage,
                 fetchedAt: now
             )
             codexStates[profile.id] = .loaded(snapshot)
         }
 
+        let agyWindows: [QuotaWindow] = [
+            QuotaWindow(
+                id: "agy-gemini-5h",
+                title: L10n.text("Gemini · 5h 窗口", en: "Gemini · 5h Window", language: lang),
+                subtitle: "Gemini Models",
+                usedPercent: 84.0,
+                resetsAt: now.addingTimeInterval(13_320)
+            ),
+            QuotaWindow(
+                id: "agy-gemini-weekly",
+                title: L10n.text("Gemini · 7d 周期", en: "Gemini · 7d Limit", language: lang),
+                subtitle: "Gemini Models",
+                usedPercent: 28.0,
+                resetsAt: now.addingTimeInterval(352_800)
+            ),
+            QuotaWindow(
+                id: "agy-3p-5h",
+                title: L10n.text("Claude / GPT · 5h 窗口", en: "Claude / GPT · 5h Window", language: lang),
+                subtitle: "Claude and GPT models",
+                usedPercent: 15.0,
+                resetsAt: now.addingTimeInterval(15_000)
+            )
+        ]
         let antigravityDemo = QuotaSnapshot(
             provider: .gemini,
             source: .demo,
             account: AccountInfo(email: "dev@gmail.com", planName: "Antigravity"),
-            windows: [
-                QuotaWindow(
-                    id: "agy-gemini-5h",
-                    title: "Gemini · 5h 窗口",
-                    subtitle: "Gemini Models",
-                    usedPercent: 84,
-                    resetsAt: now.addingTimeInterval(3 * 3600 + 42 * 60)
-                ),
-                QuotaWindow(
-                    id: "agy-gemini-weekly",
-                    title: "Gemini · 7d 周期",
-                    subtitle: "Gemini Models",
-                    usedPercent: 28,
-                    resetsAt: now.addingTimeInterval(4 * 86_400 + 2 * 3600)
-                ),
-                QuotaWindow(
-                    id: "agy-3p-5h",
-                    title: "Claude / GPT · 5h 窗口",
-                    subtitle: "Claude and GPT models",
-                    usedPercent: 15,
-                    resetsAt: now.addingTimeInterval(4 * 3600 + 10 * 60)
-                )
-            ],
+            windows: agyWindows,
             fetchedAt: now
         )
         geminiState = .loaded(antigravityDemo)
