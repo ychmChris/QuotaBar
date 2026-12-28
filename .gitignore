@@ -1,0 +1,24 @@
+# macOS & ExFAT metadata
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# Swift Package Manager & Xcode build artifacts
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcuserstate
+dist/
+
+# Local raw design scratch
+Resources/AppIcon-raw.png
+
+# Never commit credentials or personal config files
+auth.json
+oauth_creds.json
+.env
+.env.*
+*.secret

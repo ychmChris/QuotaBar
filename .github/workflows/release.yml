@@ -1,0 +1,35 @@
+name: Release macOS App
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Build QuotaBar.app
+        run: |
+          chmod +x scripts/build_app.sh
+          ./scripts/build_app.sh
+
+      - name: Zip QuotaBar.app
+        run: |
+          cd dist
+          ditto -c -k --sequesterRsrc --keepParent QuotaBar.app "QuotaBar-${GITHUB_REF_NAME}-macOS.zip"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/QuotaBar-${{ github.ref_name }}-macOS.zip
+          generate_release_notes: true
