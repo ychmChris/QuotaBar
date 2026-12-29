@@ -80,7 +80,7 @@ public final class StdioCodexAppServerTransport: CodexAppServerTransport {
                         "params": [
                             "clientInfo": [
                                 "name": "QuotaBar",
-                                "version": "0.2.0"
+                                "version": "0.3.0"
                             ]
                         ]
                     ])

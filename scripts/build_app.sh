@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="QuotaBar"
 BUNDLE_ID="com.quotabar.app"
-RAW_VERSION="${VERSION:-0.2.0}"
+RAW_VERSION="${VERSION:-0.3.0}"
 VERSION="${RAW_VERSION#v}"
 UNIVERSAL="${UNIVERSAL:-0}"
 CREATE_ZIP="${CREATE_ZIP:-0}"
