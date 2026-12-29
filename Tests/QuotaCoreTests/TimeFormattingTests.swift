@@ -30,11 +30,19 @@ struct TimeFormattingTests {
         #expect(TimeFormatting.parseISO8601("2026-12-28T16:30:00.123456Z") != nil)
     }
 
-    @Test("Formats compact token counts")
+    @Test("Formats compact token counts in Chinese (万/亿) and English (K/M/B)")
     func compactTokens() {
-        #expect(TimeFormatting.compactTokenCount(850) == "850")
-        #expect(TimeFormatting.compactTokenCount(15_320) == "15.3K")
-        #expect(TimeFormatting.compactTokenCount(2_450_000) == "2.5M")
+        #expect(TimeFormatting.compactTokenCount(850, language: .en) == "850")
+        #expect(TimeFormatting.compactTokenCount(15_320, language: .en) == "15.3K")
+        #expect(TimeFormatting.compactTokenCount(2_450_000, language: .en) == "2.5M")
+        #expect(TimeFormatting.compactTokenCount(1_250_000_000, language: .en) == "1.25B")
+
+        #expect(TimeFormatting.compactTokenCount(850, language: .zhHans) == "850")
+        #expect(TimeFormatting.compactTokenCount(15_320, language: .zhHans) == "1.5万")
+        #expect(TimeFormatting.compactTokenCount(2_450_000, language: .zhHans) == "245万")
+        #expect(TimeFormatting.compactTokenCount(25_700_000, language: .zhHans) == "2570万")
+        #expect(TimeFormatting.compactTokenCount(105_600_000, language: .zhHans) == "1.06亿")
+        #expect(TimeFormatting.compactTokenCount(1_250_000_000, language: .zhHans) == "12.5亿")
     }
 
     @Test("Masks account email preserving first character and @domain")
@@ -93,5 +101,114 @@ struct TimeFormattingTests {
         let emptyChecker = UpdateChecker(httpClient: StaticHTTP(HTTPResponse(data: Data(), statusCode: 404)))
         let emptyResult = try await emptyChecker.checkForUpdate(currentVersionString: "0.2.0")
         #expect(emptyResult == .noReleasesPublished)
+    }
+
+    @Test("TimeFormatting.duration formats minutes, hours, and days concisely")
+    func durationFormatting() {
+        #expect(TimeFormatting.duration(seconds: 0) == "< 1m")
+        #expect(TimeFormatting.duration(seconds: 42 * 60) == "42m")
+        #expect(TimeFormatting.duration(seconds: 95 * 60) == "1h 35m")
+        #expect(TimeFormatting.duration(seconds: 2 * 86_400 + 4 * 3600) == "2d 4h")
+    }
+
+    @Test("QuotaHistoryTracker estimates burn rate, detects window resets, and rejects noise")
+    func burnRateEstimation() throws {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+
+        // 1. Consumed 30% over 30 minutes => 60%/h; 30% remaining => ~30m to empty (before 2h reset).
+        let fastSamples = [
+            QuotaSample(timestamp: now.addingTimeInterval(-1800), remainingPercent: 60),
+            QuotaSample(timestamp: now.addingTimeInterval(-900), remainingPercent: 45),
+            QuotaSample(timestamp: now, remainingPercent: 30)
+        ]
+        let fast = try #require(QuotaHistoryTracker.estimateBurnRate(
+            samples: fastSamples,
+            currentRemaining: 30,
+            resetsAt: now.addingTimeInterval(2 * 3600),
+            windowSeconds: 18_000,
+            now: now
+        ))
+        #expect(abs(fast.percentPerHour - 60.0) < 0.5)
+        #expect(abs(fast.estimatedSecondsToDepletion - 1800) < 30)
+        #expect(fast.depletesBeforeReset == true)
+
+        // 2. Gentle pace: 10% over 60 minutes => 10%/h; 80% remaining => 8h to empty (after 2h reset).
+        let gentleSamples = [
+            QuotaSample(timestamp: now.addingTimeInterval(-3600), remainingPercent: 90),
+            QuotaSample(timestamp: now, remainingPercent: 80)
+        ]
+        let gentle = try #require(QuotaHistoryTracker.estimateBurnRate(
+            samples: gentleSamples,
+            currentRemaining: 80,
+            resetsAt: now.addingTimeInterval(2 * 3600),
+            windowSeconds: 18_000,
+            now: now
+        ))
+        #expect(abs(gentle.percentPerHour - 10.0) < 0.5)
+        #expect(gentle.depletesBeforeReset == false)
+
+        // 3. Window reset jump (+80%) inside lookback: only post-reset drop (100% -> 85% over 30m => 30%/h) counts.
+        let resetSamples = [
+            QuotaSample(timestamp: now.addingTimeInterval(-3600), remainingPercent: 20),
+            QuotaSample(timestamp: now.addingTimeInterval(-1800), remainingPercent: 100),
+            QuotaSample(timestamp: now, remainingPercent: 85)
+        ]
+        let postReset = try #require(QuotaHistoryTracker.estimateBurnRate(
+            samples: resetSamples,
+            currentRemaining: 85,
+            resetsAt: now.addingTimeInterval(4 * 3600),
+            windowSeconds: 18_000,
+            now: now
+        ))
+        #expect(abs(postReset.percentPerHour - 30.0) < 0.5)
+
+        // 4. Too short (< 3m) or tiny drop (< 2%) or depleted (0%) returns nil.
+        let noisy = [
+            QuotaSample(timestamp: now.addingTimeInterval(-60), remainingPercent: 50),
+            QuotaSample(timestamp: now, remainingPercent: 45)
+        ]
+        #expect(QuotaHistoryTracker.estimateBurnRate(samples: noisy, currentRemaining: 45, resetsAt: nil, now: now) == nil)
+        #expect(QuotaHistoryTracker.estimateBurnRate(samples: fastSamples, currentRemaining: 0, resetsAt: nil, now: now) == nil)
+    }
+
+    @Test("QuotaHistoryTracker persists live snapshots and ignores demo snapshots")
+    func historyPersistence() throws {
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("quotabar-history-test-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+
+        let now = Date(timeIntervalSince1970: 1_790_010_000)
+        let tracker = QuotaHistoryTracker(storageURL: tempURL)
+
+        let demoSnap = QuotaSnapshot(
+            provider: .codex,
+            source: .demo,
+            windows: [QuotaWindow(id: "codex-primary", title: "5h", usedPercent: 20)],
+            fetchedAt: now
+        )
+        tracker.record(snapshot: demoSnap, accountKey: "codex:default")
+        #expect(tracker.samples(accountKey: "codex:default", windowID: "codex-primary").isEmpty)
+
+        let live1 = QuotaSnapshot(
+            provider: .codex,
+            source: .desktopApp,
+            windows: [QuotaWindow(id: "codex-primary", title: "5h", usedPercent: 20)],
+            fetchedAt: now.addingTimeInterval(-600)
+        )
+        let live2 = QuotaSnapshot(
+            provider: .codex,
+            source: .desktopApp,
+            windows: [QuotaWindow(id: "codex-primary", title: "5h", usedPercent: 35)],
+            fetchedAt: now
+        )
+        tracker.record(snapshot: live1, accountKey: "codex:default")
+        tracker.record(snapshot: live2, accountKey: "codex:default")
+
+        // Reload from disk to verify JSON persistence round-trip.
+        let reloaded = QuotaHistoryTracker(storageURL: tempURL)
+        let points = reloaded.samples(accountKey: "codex:default", windowID: "codex-primary")
+        #expect(points.count == 2)
+        #expect(points[0].remainingPercent == 80)
+        #expect(points[1].remainingPercent == 65)
     }
 }

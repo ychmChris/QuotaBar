@@ -1,17 +1,15 @@
 import Foundation
 
 public enum TimeFormatting {
-    /// Formats remaining time until a reset timestamp (e.g., "2h 14m", "3d 5h", "< 1m").
-    public static func countdown(
-        until target: Date,
-        from now: Date = Date(),
+    /// Formats a positive duration in seconds concisely (e.g., "42m", "1h 35m", "2d 4h", "< 1m").
+    public static func duration(
+        seconds: TimeInterval,
         language: ResolvedLanguage? = nil
     ) -> String {
-        let interval = target.timeIntervalSince(now)
-        if interval <= 0 {
-            return L10n.text("即将重置", en: "Resetting", language: language)
+        if seconds <= 0 {
+            return L10n.text("< 1m", en: "< 1m", language: language)
         }
-        let totalMinutes = Int(ceil(interval / 60))
+        let totalMinutes = Int(ceil(seconds / 60))
         if totalMinutes < 1 {
             return "< 1m"
         }
@@ -26,6 +24,19 @@ public enum TimeFormatting {
             return minutes > 0 ? "\(hours)h \(minutes)m" : "\(hours)h"
         }
         return "\(minutes)m"
+    }
+
+    /// Formats remaining time until a reset timestamp (e.g., "2h 14m", "3d 5h", "< 1m").
+    public static func countdown(
+        until target: Date,
+        from now: Date = Date(),
+        language: ResolvedLanguage? = nil
+    ) -> String {
+        let interval = target.timeIntervalSince(now)
+        if interval <= 0 {
+            return L10n.text("即将重置", en: "Resetting", language: language)
+        }
+        return duration(seconds: interval, language: language)
     }
 
     /// Formats a reset clock/date time concisely (e.g., "16:30" if today, "明天 09:00" / "Tomorrow 09:00", or "12/31 14:00").
@@ -109,8 +120,34 @@ public enum TimeFormatting {
         return standard.date(from: string)
     }
 
-    /// Formats compact token counts (e.g., "15.3K", "1.2M").
-    public static func compactTokenCount(_ count: Int) -> String {
+    /// Formats compact token counts (Chinese: 万 / 亿; English: K / M / B).
+    public static func compactTokenCount(
+        _ count: Int,
+        language: ResolvedLanguage? = nil
+    ) -> String {
+        let lang = language ?? L10n.current
+        if lang == .zhHans {
+            if count >= 1_000_000_000 {
+                let text = trimTrailingZeros(String(format: "%.1f", Double(count) / 100_000_000))
+                return "\(text)亿"
+            }
+            if count >= 100_000_000 {
+                let text = trimTrailingZeros(String(format: "%.2f", Double(count) / 100_000_000))
+                return "\(text)亿"
+            }
+            if count >= 10_000_000 {
+                return "\(Int((Double(count) / 10_000).rounded()))万"
+            }
+            if count >= 10_000 {
+                let text = trimTrailingZeros(String(format: "%.1f", Double(count) / 10_000))
+                return "\(text)万"
+            }
+            return "\(count)"
+        }
+
+        if count >= 1_000_000_000 {
+            return String(format: "%.2fB", Double(count) / 1_000_000_000)
+        }
         if count >= 1_000_000 {
             return String(format: "%.1fM", Double(count) / 1_000_000)
         }
@@ -118,5 +155,17 @@ public enum TimeFormatting {
             return String(format: "%.1fK", Double(count) / 1_000)
         }
         return "\(count)"
+    }
+
+    private static func trimTrailingZeros(_ value: String) -> String {
+        guard value.contains(".") else { return value }
+        var result = value
+        while result.last == "0" {
+            result.removeLast()
+        }
+        if result.last == "." {
+            result.removeLast()
+        }
+        return result
     }
 }

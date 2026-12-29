@@ -24,12 +24,14 @@ public enum MenuBarDisplayStyle: String, CaseIterable, Identifiable, Sendable {
 
 /// Controls which account is displayed in the macOS menu bar icon.
 public enum MenuBarTarget: Sendable, Equatable, Hashable {
+    case activeCodexAccount
     case codexAccount(id: String)
     case gemini
     case overview
 
     public var rawStorageValue: String {
         switch self {
+        case .activeCodexAccount: "codex:active"
         case .codexAccount(let id): "codex:\(id)"
         case .gemini: "gemini"
         case .overview: "overview"
@@ -37,7 +39,9 @@ public enum MenuBarTarget: Sendable, Equatable, Hashable {
     }
 
     public init?(rawStorageValue: String) {
-        if rawStorageValue == "gemini" {
+        if rawStorageValue == "codex:active" {
+            self = .activeCodexAccount
+        } else if rawStorageValue == "gemini" {
             self = .gemini
         } else if rawStorageValue == "overview" {
             self = .overview
@@ -133,6 +137,8 @@ final class AppSettings {
         static let barkSound = "qb.barkSound"
         static let appLanguage = "qb.appLanguage"
         static let lastUpdateCheckEpoch = "qb.lastUpdateCheckEpoch"
+        static let smartSortAccounts = "qb.smartSortAccounts"
+        static let showSparklines = "qb.showSparklines"
     }
 
     private static let geminiSecretKeychainAccount = "gemini_oauth_client_secret"
@@ -249,6 +255,14 @@ final class AppSettings {
         }
     }
 
+    var smartSortAccounts: Bool {
+        didSet { defaults.set(smartSortAccounts, forKey: Keys.smartSortAccounts) }
+    }
+
+    var showSparklines: Bool {
+        didSet { defaults.set(showSparklines, forKey: Keys.showSparklines) }
+    }
+
     var resolvedLanguage: ResolvedLanguage {
         appLanguage.resolved
     }
@@ -356,6 +370,19 @@ final class AppSettings {
         codexAccounts[idx] = updated
     }
 
+    func moveCodexAccounts(from source: IndexSet, to destination: Int) {
+        let moving = source.sorted().map { codexAccounts[$0] }
+        var adjustedDestination = destination
+        for index in source.sorted(by: >) {
+            codexAccounts.remove(at: index)
+            if index < adjustedDestination {
+                adjustedDestination -= 1
+            }
+        }
+        let clamped = max(0, min(adjustedDestination, codexAccounts.count))
+        codexAccounts.insert(contentsOf: moving, at: clamped)
+    }
+
     func removeCodexAccount(id: String) {
         guard let idx = codexAccounts.firstIndex(where: { $0.id == id }),
               !codexAccounts[idx].isDefaultDesktop else {
@@ -388,7 +415,7 @@ final class AppSettings {
            let parsedTarget = MenuBarTarget(rawStorageValue: rawTarget) {
             self.menuBarTarget = parsedTarget
         } else {
-            self.menuBarTarget = .codexAccount(id: CodexAccountProfile.defaultID)
+            self.menuBarTarget = .activeCodexAccount
         }
 
         self.codexEnabled = defaults.object(forKey: Keys.codexEnabled) as? Bool ?? true
@@ -452,6 +479,9 @@ final class AppSettings {
         self.barkURL = KeychainStorage.load(account: Self.barkURLKeychainAccount)
         self.barkTimeSensitiveForCritical = defaults.object(forKey: Keys.barkTimeSensitiveForCritical) as? Bool ?? true
         self.barkSound = defaults.string(forKey: Keys.barkSound) ?? ""
+
+        self.smartSortAccounts = defaults.object(forKey: Keys.smartSortAccounts) as? Bool ?? true
+        self.showSparklines = defaults.object(forKey: Keys.showSparklines) as? Bool ?? true
 
         if let rawLang = defaults.string(forKey: Keys.appLanguage),
            let parsedLang = AppLanguage(rawValue: rawLang) {

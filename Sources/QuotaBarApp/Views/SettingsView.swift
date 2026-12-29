@@ -42,7 +42,8 @@ struct SettingsView: View {
 
     @ViewBuilder
     private func codexAccountsTab(settings: AppSettings, lang: ResolvedLanguage) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        @Bindable var bindable = settings
+        VStack(alignment: .leading, spacing: 10) {
             Text(L10n.text(
                 "每个新增 Codex 账号使用独立的 CODEX_HOME 目录（文件凭证隔离），通过浏览器登录后单独监测额度，不会覆盖 Codex 桌面端当前登录的主账号。",
                 en: "Each extra Codex account uses an isolated CODEX_HOME directory with file-based credentials, monitoring quotas in parallel without overwriting your Codex Desktop sign-in.",
@@ -50,6 +51,21 @@ struct SettingsView: View {
             ))
             .font(.caption)
             .foregroundStyle(.secondary)
+
+            HStack {
+                Toggle(
+                    L10n.text("当前登录账号自动置顶，其余按 5h 余量排序", en: "Pin active account to top & sort others by 5h quota", language: lang),
+                    isOn: $bindable.smartSortAccounts
+                )
+                .toggleStyle(.checkbox)
+                .font(.caption)
+
+                Spacer()
+
+                Text(L10n.text("支持拖拽调整顺序", en: "Drag rows to reorder", language: lang))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
 
             if let message = store.accountActionMessage {
                 HStack(spacing: 6) {
@@ -115,6 +131,9 @@ struct SettingsView: View {
                             store.applyConfigurationChanges()
                         }
                     )
+                }
+                .onMove { offsets, destination in
+                    settings.moveCodexAccounts(from: offsets, to: destination)
                 }
             }
             .listStyle(.inset)
@@ -223,6 +242,8 @@ struct SettingsView: View {
                 }
 
                 Picker(L10n.text("菜单栏显示账号", en: "Menu Bar Account", language: lang), selection: $bindable.menuBarTarget) {
+                    Text(L10n.text("自动跟随当前登录账号（上5h / 下7d）", en: "Follow Active Codex Account (5h / 7d)", language: lang))
+                        .tag(MenuBarTarget.activeCodexAccount)
                     ForEach(settings.codexAccounts) { profile in
                         Text(L10n.text(
                             "Codex · \(profile.name)（上5h / 下7d）",
@@ -248,6 +269,11 @@ struct SettingsView: View {
                         Text(mode.displayName).tag(mode)
                     }
                 }
+
+                Toggle(
+                    L10n.text("在卡片中显示用量趋势折线图与耗尽预测", en: "Show usage sparklines & burn-rate ETA", language: lang),
+                    isOn: $bindable.showSparklines
+                )
             }
 
             Section(L10n.text("行为与系统", en: "Behavior & System", language: lang)) {
@@ -588,7 +614,12 @@ private struct CodexAccountRowView: View {
     @FocusState private var isNameFieldFocused: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.tertiary)
+                .help(L10n.text("按住拖拽调整顺序", en: "Drag to reorder", language: lang))
+
             Toggle("", isOn: Binding(
                 get: { profile.isEnabled },
                 set: { onToggle($0) }

@@ -8,11 +8,15 @@ struct ProviderCardView: View {
     let state: ProviderLoadState
     let settings: AppSettings
     let configDirectoryURL: URL
+    let now: Date
     let isPinnedToMenuBar: Bool
+    let isAutoFollowMenuBar: Bool
     let isActiveDesktopAccount: Bool
     let isSwitchingAccount: Bool
     let disableSwitchAction: Bool
     let isLoggingIn: Bool
+    let historySamplesProvider: ((QuotaWindow) -> [QuotaSample])?
+    let burnRateProvider: ((QuotaWindow) -> BurnRateEstimate?)?
     let onPinToMenuBar: (() -> Void)?
     let onSwitchAccount: (() -> Void)?
     let onLogin: (() -> Void)?
@@ -27,11 +31,15 @@ struct ProviderCardView: View {
         state: ProviderLoadState,
         settings: AppSettings,
         configDirectoryURL: URL,
+        now: Date = Date(),
         isPinnedToMenuBar: Bool = false,
+        isAutoFollowMenuBar: Bool = false,
         isActiveDesktopAccount: Bool = false,
         isSwitchingAccount: Bool = false,
         disableSwitchAction: Bool = false,
         isLoggingIn: Bool = false,
+        historySamplesProvider: ((QuotaWindow) -> [QuotaSample])? = nil,
+        burnRateProvider: ((QuotaWindow) -> BurnRateEstimate?)? = nil,
         onPinToMenuBar: (() -> Void)? = nil,
         onSwitchAccount: (() -> Void)? = nil,
         onLogin: (() -> Void)? = nil,
@@ -42,11 +50,15 @@ struct ProviderCardView: View {
         self.state = state
         self.settings = settings
         self.configDirectoryURL = configDirectoryURL
+        self.now = now
         self.isPinnedToMenuBar = isPinnedToMenuBar
+        self.isAutoFollowMenuBar = isAutoFollowMenuBar
         self.isActiveDesktopAccount = isActiveDesktopAccount
         self.isSwitchingAccount = isSwitchingAccount
         self.disableSwitchAction = disableSwitchAction
         self.isLoggingIn = isLoggingIn
+        self.historySamplesProvider = historySamplesProvider
+        self.burnRateProvider = burnRateProvider
         self.onPinToMenuBar = onPinToMenuBar
         self.onSwitchAccount = onSwitchAccount
         self.onLogin = onLogin
@@ -64,7 +76,13 @@ struct ProviderCardView: View {
 
                 VStack(spacing: 9) {
                     ForEach(snapshot.windows) { window in
-                        QuotaWindowRow(window: window, settings: settings)
+                        QuotaWindowRow(
+                            window: window,
+                            settings: settings,
+                            now: now,
+                            historySamples: historySamplesProvider?(window) ?? [],
+                            burnRate: settings.showSparklines ? burnRateProvider?(window) : nil
+                        )
                     }
                 }
 
@@ -196,7 +214,9 @@ struct ProviderCardView: View {
                 }
                 .buttonStyle(.plain)
                 .help(isPinnedToMenuBar
-                      ? L10n.text("当前在菜单栏显示此账号（上5h / 下7d）", en: "Pinned to menu bar (5h top / 7d bottom)", language: lang)
+                      ? (isAutoFollowMenuBar
+                         ? L10n.text("菜单栏已设为自动跟随当前登录账号（上5h / 下7d）", en: "Menu bar auto-follows active account (5h / 7d)", language: lang)
+                         : L10n.text("当前在菜单栏显示此账号（上5h / 下7d）", en: "Pinned to menu bar (5h top / 7d bottom)", language: lang))
                       : L10n.text("固定到菜单栏显示（上5h / 下7d）", en: "Pin to menu bar (5h top / 7d bottom)", language: lang))
             }
 
@@ -360,8 +380,8 @@ struct ProviderCardView: View {
                 Text("·")
                     .foregroundStyle(.quaternary)
                 Text(L10n.text(
-                    "最近会话 \(TimeFormatting.compactTokenCount(usage.totalTokens)) tok",
-                    en: "Last session \(TimeFormatting.compactTokenCount(usage.totalTokens)) tok",
+                    "最近会话 \(TimeFormatting.compactTokenCount(usage.totalTokens, language: .zhHans))",
+                    en: "Last session \(TimeFormatting.compactTokenCount(usage.totalTokens, language: .en)) tok",
                     language: lang
                 ))
                 .font(.system(size: 10))
@@ -391,7 +411,7 @@ struct ProviderCardView: View {
                 .disabled(disableSwitchAction)
                 .help(L10n.text("将 Codex 桌面端切换到此账号并自动重启生效", en: "Switch Codex Desktop to this account and restart", language: lang))
             } else {
-                Text(TimeFormatting.relativeUpdatedString(for: snapshot.fetchedAt, language: lang))
+                Text(TimeFormatting.relativeUpdatedString(for: snapshot.fetchedAt, now: now, language: lang))
                     .font(.system(size: 10))
                     .foregroundStyle(.tertiary)
             }
@@ -436,6 +456,9 @@ struct ProviderCardView: View {
 private struct QuotaWindowRow: View {
     let window: QuotaWindow
     let settings: AppSettings
+    let now: Date
+    let historySamples: [QuotaSample]
+    let burnRate: BurnRateEstimate?
 
     private var health: QuotaHealth {
         QuotaHealth.evaluate(
@@ -456,7 +479,7 @@ private struct QuotaWindowRow: View {
     var body: some View {
         let lang = settings.resolvedLanguage
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .center, spacing: 6) {
                 Text(window.title)
                     .font(.system(size: 12, weight: .medium))
                     .lineLimit(1)
@@ -465,6 +488,16 @@ private struct QuotaWindowRow: View {
                     Text(detail)
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
+                }
+
+                if settings.showSparklines && historySamples.count >= 3 {
+                    MiniSparklineView(samples: historySamples, color: barColor)
+                        .frame(width: 46, height: 13)
+                        .help(L10n.text(
+                            "近期剩余额度变化趋势（共 \(historySamples.count) 个采样点）",
+                            en: "Recent remaining quota trend (\(historySamples.count) samples)",
+                            language: lang
+                        ))
                 }
 
                 Spacer()
@@ -501,8 +534,8 @@ private struct QuotaWindowRow: View {
                 Spacer()
 
                 if let resetsAt = window.resetsAt {
-                    let countdown = TimeFormatting.countdown(until: resetsAt, language: lang)
-                    let clock = TimeFormatting.resetClockString(for: resetsAt, language: lang)
+                    let countdown = TimeFormatting.countdown(until: resetsAt, from: now, language: lang)
+                    let clock = TimeFormatting.resetClockString(for: resetsAt, now: now, language: lang)
                     Text(L10n.text(
                         "\(countdown) 后重置 · \(clock)",
                         en: "Resets in \(countdown) · \(clock)",
@@ -516,6 +549,103 @@ private struct QuotaWindowRow: View {
                         .foregroundStyle(.tertiary)
                 }
             }
+
+            if let burnRate {
+                let etaText = TimeFormatting.duration(seconds: burnRate.estimatedSecondsToDepletion, language: lang)
+                let rateInt = Int(burnRate.percentPerHour.rounded())
+                HStack(spacing: 4) {
+                    Image(systemName: burnRate.depletesBeforeReset ? "flame.fill" : "gauge.medium")
+                        .font(.system(size: 9))
+                    if burnRate.depletesBeforeReset {
+                        Text(L10n.text(
+                            "按当前速率约 \(etaText) 后耗尽（早于重置 · ~\(rateInt)%/h）",
+                            en: "~\(etaText) to empty at ~\(rateInt)%/h (before reset)",
+                            language: lang
+                        ))
+                    } else {
+                        Text(L10n.text(
+                            "当前消耗 ~\(rateInt)%/h · 预计可撑到重置",
+                            en: "Pace ~\(rateInt)%/h · on track until reset",
+                            language: lang
+                        ))
+                    }
+                }
+                .font(.system(size: 9.5, weight: burnRate.depletesBeforeReset ? .medium : .regular))
+                .foregroundStyle(burnRate.depletesBeforeReset ? Color.orange : Color.secondary)
+                .lineLimit(1)
+            }
+        }
+    }
+}
+
+/// Compact Retina vector sparkline showing recent remaining-quota percentage trajectory [0..100].
+private struct MiniSparklineView: View {
+    let samples: [QuotaSample]
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let pts = normalizedPoints(width: w, height: h)
+
+            ZStack {
+                if pts.count >= 2 {
+                    Path { path in
+                        path.move(to: CGPoint(x: pts[0].x, y: h))
+                        for pt in pts {
+                            path.addLine(to: pt)
+                        }
+                        path.addLine(to: CGPoint(x: pts[pts.count - 1].x, y: h))
+                        path.closeSubpath()
+                    }
+                    .fill(
+                        LinearGradient(
+                            colors: [color.opacity(0.26), color.opacity(0.02)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+
+                    Path { path in
+                        path.move(to: pts[0])
+                        for pt in pts.dropFirst() {
+                            path.addLine(to: pt)
+                        }
+                    }
+                    .stroke(color.opacity(0.92), style: StrokeStyle(lineWidth: 1.35, lineCap: .round, lineJoin: .round))
+
+                    if let last = pts.last {
+                        Circle()
+                            .fill(color)
+                            .frame(width: 3, height: 3)
+                            .position(last)
+                    }
+                }
+            }
+        }
+    }
+
+    private func normalizedPoints(width: CGFloat, height: CGFloat) -> [CGPoint] {
+        guard samples.count >= 2, width > 2, height > 2 else { return [] }
+        let sorted = samples.sorted { $0.timestamp < $1.timestamp }
+        let minT = sorted.first!.timestamp.timeIntervalSince1970
+        let maxT = sorted.last!.timestamp.timeIntervalSince1970
+        let span = maxT - minT
+        let padY: CGFloat = 1.5
+        let usableH = max(1, height - padY * 2)
+
+        return sorted.enumerated().map { idx, sample in
+            let xFraction: CGFloat
+            if span > 1 {
+                xFraction = CGFloat((sample.timestamp.timeIntervalSince1970 - minT) / span)
+            } else {
+                xFraction = CGFloat(idx) / CGFloat(max(1, sorted.count - 1))
+            }
+            let x = 1 + xFraction * (width - 2)
+            let yFraction = CGFloat(max(0, min(100, sample.remainingPercent)) / 100.0)
+            let y = padY + (1.0 - yFraction) * usableH
+            return CGPoint(x: x, y: y)
         }
     }
 }

@@ -160,4 +160,132 @@ struct CodexParsingTests {
         #expect(snapshot.windows[0].usedPercent == 33)
         #expect(snapshot.windows[1].usedPercent == 12)
     }
+
+    @Test("CodexTokenUsageScanner attributes multi-day deltas without double counting and caches parsed files")
+    func tokenUsageScannerMultiDayAndCache() throws {
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("quotabar-tokenscan-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let homeA = tempRoot.appendingPathComponent("home-a", isDirectory: true)
+        let sessionDir = homeA.appendingPathComponent("sessions/2026/12/29", isDirectory: true)
+        let cacheURL = tempRoot.appendingPathComponent("token-cache.json", isDirectory: false)
+        try FileManager.default.createDirectory(at: sessionDir, withIntermediateDirectories: true)
+
+        var utcCal = Calendar(identifier: .gregorian)
+        utcCal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = try #require(TimeFormatting.parseISO8601("2026-12-29T18:00:00Z"))
+
+        // Session spanning yesterday (2026-12-28) into today (2026-12-29), including a duplicate token_count event!
+        let rollout1 = """
+        {"type":"session_meta","timestamp":"2026-12-28T23:40:00Z","payload":{"cwd":"/Users/dev/QuotaBar"}}
+        {"type":"turn_context","timestamp":"2026-12-28T23:40:01Z","payload":{"model":"gpt-5.3-codex"}}
+        {"type":"event_msg","timestamp":"2026-12-28T23:45:00Z","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":10000,"cached_input_tokens":7000,"output_tokens":2000,"reasoning_output_tokens":500,"total_tokens":12000}}}}
+        {"type":"event_msg","timestamp":"2026-12-28T23:45:05Z","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":10000,"cached_input_tokens":7000,"output_tokens":2000,"reasoning_output_tokens":500,"total_tokens":12000}}}}
+        {"type":"event_msg","timestamp":"2026-12-29T00:15:00Z","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":25000,"cached_input_tokens":19000,"output_tokens":5000,"reasoning_output_tokens":1200,"total_tokens":30000}}}}
+        """
+        try Data(rollout1.utf8).write(to: sessionDir.appendingPathComponent("rollout-001.jsonl"))
+
+        let scanner = CodexTokenUsageScanner(cacheURL: cacheURL)
+        // Pass duplicate homeA twice to verify directory deduplication.
+        let report = scanner.scan(homeURLs: [homeA, homeA], now: now, calendar: utcCal)
+
+        // Today (2026-12-29) delta only: input 15000 (cached 12000 -> uncached 3000), output 3000 (reasoning 700), total 18000.
+        #expect(report.today.totalTokens == 18_000)
+        #expect(report.today.inputTokens == 15_000)
+        #expect(report.today.cachedInputTokens == 12_000)
+        #expect(report.today.uncachedInputTokens == 3_000)
+        #expect(report.today.outputTokens == 3_000)
+        #expect(report.today.reasoningOutputTokens == 700)
+        #expect(abs(report.today.cacheHitRatePercent - 80.0) < 0.01)
+        #expect(report.todaySessionCount == 1)
+
+        // 7-day & all-time include both yesterday (12,000) + today (18,000) = 30,000 total!
+        #expect(report.last7Days.totalTokens == 30_000)
+        #expect(report.allTime.totalTokens == 30_000)
+        #expect(report.dailyLast7Days.count == 7)
+        #expect(report.dailyLast7Days[5].breakdown.totalTokens == 12_000)
+        #expect(report.dailyLast7Days[6].breakdown.totalTokens == 18_000)
+
+        // Recent session metadata extracted cleanly.
+        #expect(report.recentSessions.count == 1)
+        #expect(report.recentSessions[0].projectName == "QuotaBar")
+        #expect(report.recentSessions[0].modelName == "gpt-5.3-codex")
+
+        // Verify disk cache reload returns identical results.
+        let reloadedScanner = CodexTokenUsageScanner(cacheURL: cacheURL)
+        let cachedReport = reloadedScanner.scan(homeURLs: [homeA], now: now, calendar: utcCal)
+        #expect(cachedReport.today == report.today)
+        #expect(cachedReport.last7Days == report.last7Days)
+        #expect(cachedReport.todaySummary.byModel.first?.modelName == "gpt-5.3-codex")
+        #expect(cachedReport.todaySummary.byProject.first?.projectName == "QuotaBar")
+        #expect(cachedReport.todaySummary.estimatedAPICostUSD > 0)
+        #expect(cachedReport.todaySummary.estimatedCacheSavingsUSD > 0)
+    }
+
+    @Test("CodexModelPricing calculates cached-discount API value and ranks multi-project/multi-model usage")
+    func modelPricingAndRankings() throws {
+        // 1M uncached input ($1.75) + 1M cached input ($0.175) + 1M output ($14.00) = $15.925 for gpt-5.3-codex.
+        let bd = TokenUsageBreakdown(
+            inputTokens: 2_000_000,
+            cachedInputTokens: 1_000_000,
+            outputTokens: 1_000_000,
+            totalTokens: 3_000_000
+        )
+        let cost = CodexModelPricing.estimatedCostUSD(for: bd, modelName: "gpt-5.3-codex")
+        let savings = CodexModelPricing.estimatedCacheSavingsUSD(for: bd, modelName: "gpt-5.3-codex")
+        #expect(abs(cost - 15.925) < 0.001)
+        #expect(abs(savings - 1.575) < 0.001)
+
+        // gpt-5-mini is much cheaper: 1M uncached ($0.25) + 1M cached ($0.025) + 1M output ($2.00) = $2.275.
+        let miniCost = CodexModelPricing.estimatedCostUSD(for: bd, modelName: "gpt-5-mini")
+        #expect(abs(miniCost - 2.275) < 0.001)
+        #expect(CodexModelPricing.formatUSD(0.42) == "$0.42")
+        #expect(CodexModelPricing.formatUSD(23.84) == "$23.8")
+        #expect(CodexModelPricing.formatUSD(148.6) == "$149")
+
+        // Verify mid-session model switch & multi-project ranking order.
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("quotabar-rank-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let sessionDir = tempRoot.appendingPathComponent("sessions/2026/12/29", isDirectory: true)
+        try FileManager.default.createDirectory(at: sessionDir, withIntermediateDirectories: true)
+
+        var utcCal = Calendar(identifier: .gregorian)
+        utcCal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = try #require(TimeFormatting.parseISO8601("2026-12-29T18:00:00Z"))
+
+        let sessionA = """
+        {"type":"session_meta","timestamp":"2026-12-29T10:00:00Z","payload":{"cwd":"/Users/dev/BigProject"}}
+        {"type":"turn_context","timestamp":"2026-12-29T10:00:01Z","payload":{"model":"gpt-5.3-codex"}}
+        {"type":"event_msg","timestamp":"2026-12-29T10:05:00Z","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":50000,"cached_input_tokens":40000,"output_tokens":5000,"total_tokens":55000}}}}
+        {"type":"turn_context","timestamp":"2026-12-29T10:06:00Z","payload":{"model":"o3"}}
+        {"type":"event_msg","timestamp":"2026-12-29T10:10:00Z","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":70000,"cached_input_tokens":50000,"output_tokens":10000,"total_tokens":80000}}}}
+        """
+        let sessionB = """
+        {"type":"session_meta","timestamp":"2026-12-29T11:00:00Z","payload":{"cwd":"/Users/dev/SmallProject"}}
+        {"type":"turn_context","timestamp":"2026-12-29T11:00:01Z","payload":{"model":"gpt-5-mini"}}
+        {"type":"event_msg","timestamp":"2026-12-29T11:05:00Z","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":10000,"cached_input_tokens":5000,"output_tokens":2000,"total_tokens":12000}}}}
+        """
+        try Data(sessionA.utf8).write(to: sessionDir.appendingPathComponent("rollout-a.jsonl"))
+        try Data(sessionB.utf8).write(to: sessionDir.appendingPathComponent("rollout-b.jsonl"))
+
+        let scanner = CodexTokenUsageScanner(cacheURL: nil)
+        let report = scanner.scan(homeURLs: [tempRoot], now: now, calendar: utcCal)
+
+        #expect(report.todaySummary.byProject.count == 2)
+        #expect(report.todaySummary.byProject[0].projectName == "BigProject")
+        #expect(report.todaySummary.byProject[0].breakdown.totalTokens == 80_000)
+        #expect(report.todaySummary.byProject[1].projectName == "SmallProject")
+        #expect(report.todaySummary.byProject[1].breakdown.totalTokens == 12_000)
+
+        #expect(report.todaySummary.byModel.count == 3)
+        #expect(report.todaySummary.byModel[0].modelName == "gpt-5.3-codex")
+        #expect(report.todaySummary.byModel[0].breakdown.totalTokens == 55_000)
+        #expect(report.todaySummary.byModel[1].modelName == "o3")
+        #expect(report.todaySummary.byModel[1].breakdown.totalTokens == 25_000)
+        #expect(report.todaySummary.byModel[2].modelName == "gpt-5-mini")
+        #expect(report.todaySummary.byModel[2].breakdown.totalTokens == 12_000)
+    }
 }
