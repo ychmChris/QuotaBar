@@ -176,17 +176,18 @@ struct ProviderCardView: View {
             }
 
             Button(action: onRefresh) {
-                if state.isLoading || isLoggingIn {
-                    ProgressView()
-                        .controlSize(.mini)
-                        .frame(width: 16, height: 16)
-                } else {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
+                ZStack {
+                    if state.isLoading || isLoggingIn {
+                        ProgressView()
+                            .controlSize(.mini)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(L10n.text("刷新 \(displayTitle)", en: "Refresh \(displayTitle)", language: settings.resolvedLanguage))

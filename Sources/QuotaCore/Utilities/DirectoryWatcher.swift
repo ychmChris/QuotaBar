@@ -34,7 +34,7 @@ public final class DirectoryWatcher: @unchecked Sendable {
 
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: fd,
-            eventMask: [.write, .extend, .attrib, .rename, .link],
+            eventMask: [.write, .extend, .rename],
             queue: queue
         )
 

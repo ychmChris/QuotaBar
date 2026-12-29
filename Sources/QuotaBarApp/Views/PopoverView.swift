@@ -172,50 +172,66 @@ struct PopoverView: View {
 
             Spacer()
 
-            if store.settings.isBarkReady {
-                Button {
-                    Task<Void, Never> { await store.sendBarkSummaryToPhone() }
-                } label: {
-                    Image(systemName: "iphone.radiowaves.left.and.right")
-                        .font(.system(size: 12, weight: .medium))
+            HStack(spacing: 4) {
+                if store.settings.isBarkReady {
+                    Button {
+                        Task<Void, Never> { await store.sendBarkSummaryToPhone() }
+                    } label: {
+                        Image(systemName: "iphone.radiowaves.left.and.right")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.primary.opacity(0.85))
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(L10n.text("立刻推送当前额度摘要到 iPhone（Bark）", en: "Push quota summary to iPhone (Bark)", language: lang))
+                    .disabled(store.isSendingBark)
                 }
-                .buttonStyle(.borderless)
-                .help(L10n.text("立刻推送当前额度摘要到 iPhone（Bark）", en: "Push quota summary to iPhone (Bark)", language: lang))
-                .disabled(store.isSendingBark)
-            }
 
-            Button {
-                openSettingsWindow()
-            } label: {
-                Image(systemName: "person.badge.plus")
-                    .font(.system(size: 12.5, weight: .medium))
-            }
-            .buttonStyle(.borderless)
-            .help(L10n.text("管理多个 Codex 账号", en: "Manage Codex accounts", language: lang))
+                Button {
+                    openSettingsWindow()
+                } label: {
+                    Image(systemName: "person.badge.plus")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.primary.opacity(0.85))
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(L10n.text("管理多个 Codex 账号", en: "Manage Codex accounts", language: lang))
 
-            Button {
-                Task { await store.refreshAll() }
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .medium))
-                    .rotationEffect(.degrees(store.isRefreshingAny ? 360 : 0))
-                    .animation(
-                        store.isRefreshingAny ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .default,
-                        value: store.isRefreshingAny
-                    )
-            }
-            .buttonStyle(.borderless)
-            .help(L10n.text("立即刷新全部", en: "Refresh all", language: lang))
-            .disabled(store.isRefreshingAny)
+                Button {
+                    Task { await store.refreshAll() }
+                } label: {
+                    ZStack {
+                        if store.isRefreshingAny {
+                            ProgressView()
+                                .controlSize(.mini)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.primary.opacity(0.85))
+                        }
+                    }
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(L10n.text("立即刷新全部", en: "Refresh all", language: lang))
+                .disabled(store.isRefreshingAny)
 
-            Button {
-                openSettingsWindow()
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 12.5, weight: .medium))
+                Button {
+                    openSettingsWindow()
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.primary.opacity(0.85))
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(L10n.text("偏好设置", en: "Settings", language: lang))
             }
-            .buttonStyle(.borderless)
-            .help(L10n.text("偏好设置", en: "Settings", language: lang))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)

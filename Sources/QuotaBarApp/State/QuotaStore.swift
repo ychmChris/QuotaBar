@@ -56,6 +56,8 @@ final class QuotaStore {
     private var pollingTask: Task<Void, Never>?
     private var wakeObserver: NSObjectProtocol?
     private var codexWatchers: [String: DirectoryWatcher] = [:]
+    private var inFlightCodexRefreshIDs: Set<String> = []
+    private var isGeminiRefreshInFlight = false
     private var hasStarted = false
 
     init(
@@ -82,7 +84,9 @@ final class QuotaStore {
     }
 
     var isRefreshingAny: Bool {
-        geminiState.isLoading || codexStates.values.contains(where: \.isLoading)
+        let activeCodexRefreshing = settings.enabledCodexAccounts.contains { codexStates[$0.id]?.isLoading == true }
+        let activeGeminiRefreshing = settings.geminiEnabled && geminiState.isLoading
+        return activeCodexRefreshing || activeGeminiRefreshing
     }
 
     /// Displayed accounts in the popover (shows 2 demo accounts in Demo mode when user only configured 1).
@@ -322,7 +326,7 @@ final class QuotaStore {
         }
     }
 
-    func refreshAll() async {
+    func refreshAll(silent: Bool = false) async {
         if settings.demoMode {
             loadDemoSnapshots()
             return
@@ -337,29 +341,36 @@ final class QuotaStore {
         await withTaskGroup(of: Void.self) { group in
             for profile in codexProfiles {
                 group.addTask { [weak self] in
-                    await self?.refreshCodexAccount(id: profile.id)
+                    await self?.refreshCodexAccount(id: profile.id, silent: silent)
                 }
             }
             if shouldFetchGemini {
                 group.addTask { [weak self] in
-                    await self?.refreshGemini()
+                    await self?.refreshGemini(silent: silent)
                 }
             }
         }
         lastRefreshDate = Date()
     }
 
-    func refreshCodexAccount(id: String) async {
+    func refreshCodexAccount(id: String, silent: Bool = false) async {
         if settings.demoMode {
             loadDemoSnapshots()
             return
         }
+        guard !inFlightCodexRefreshIDs.contains(id) else { return }
         guard let profile = settings.codexAccounts.first(where: { $0.id == id }) else { return }
+
+        inFlightCodexRefreshIDs.insert(id)
+        defer { inFlightCodexRefreshIDs.remove(id) }
+
         let provider = codexProviders[id] ?? makeCodexProvider(for: profile)
         codexProviders[id] = provider
 
         let previous = codexStates[id]?.snapshot
-        codexStates[id] = .loading(previous: previous)
+        if !silent || previous == nil {
+            codexStates[id] = .loading(previous: previous)
+        }
 
         do {
             let snapshot = try await provider.fetchQuota()
@@ -385,14 +396,19 @@ final class QuotaStore {
         }
     }
 
-    func refreshGemini() async {
+    func refreshGemini(silent: Bool = false) async {
         if settings.demoMode {
             loadDemoSnapshots()
             return
         }
+        guard !isGeminiRefreshInFlight else { return }
+        isGeminiRefreshInFlight = true
+        defer { isGeminiRefreshInFlight = false }
 
         let previous = geminiState.snapshot
-        geminiState = .loading(previous: previous)
+        if !silent || previous == nil {
+            geminiState = .loading(previous: previous)
+        }
 
         do {
             let snapshot = try await fetchGeminiOrAntigravity()
@@ -742,7 +758,7 @@ final class QuotaStore {
                 try? await Task.sleep(for: .seconds(interval))
                 guard !Task.isCancelled else { return }
                 if !self.settings.demoMode {
-                    await self.refreshAll()
+                    await self.refreshAll(silent: true)
                 }
             }
         }
@@ -775,10 +791,14 @@ final class QuotaStore {
             let watcher = DirectoryWatcher()
             let sessionsDir = profile.resolvedHomeURL.appendingPathComponent("sessions", isDirectory: true)
             let profileID = profile.id
-            if watcher.start(watching: sessionsDir, debounceSeconds: 2.0, onChange: { [weak self] in
+            if watcher.start(watching: sessionsDir, debounceSeconds: 5.0, onChange: { [weak self] in
                 Task { @MainActor [weak self] in
                     guard let self, !self.settings.demoMode else { return }
-                    await self.refreshCodexAccount(id: profileID)
+                    if let fetchedAt = self.codexStates[profileID]?.snapshot?.fetchedAt,
+                       Date().timeIntervalSince(fetchedAt) < 15 {
+                        return
+                    }
+                    await self.refreshCodexAccount(id: profileID, silent: true)
                 }
             }) {
                 codexWatchers[profileID] = watcher
