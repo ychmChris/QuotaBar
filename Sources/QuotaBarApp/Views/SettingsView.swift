@@ -79,6 +79,7 @@ struct SettingsView: View {
                         state: store.state(for: profile.id),
                         emailDisplayMode: settings.emailDisplayMode,
                         lang: lang,
+                        isActiveDesktopAccount: store.activeCodexAccountID == profile.id,
                         isLoggingIn: store.loggingInAccountID == profile.id,
                         disableLoginActions: store.loggingInAccountID != nil,
                         onToggle: { enabled in
@@ -169,6 +170,9 @@ struct SettingsView: View {
             }
         }
         .padding(.top, 4)
+        .onAppear {
+            store.refreshActiveCodexAccountID()
+        }
     }
 
     private func addAccount(andLogin: Bool, lang: ResolvedLanguage) {
@@ -568,6 +572,7 @@ private struct CodexAccountRowView: View {
     let state: ProviderLoadState
     let emailDisplayMode: EmailDisplayMode
     let lang: ResolvedLanguage
+    let isActiveDesktopAccount: Bool
     let isLoggingIn: Bool
     let disableLoginActions: Bool
     let onToggle: (Bool) -> Void
@@ -624,6 +629,20 @@ private struct CodexAccountRowView: View {
                         }
                         .buttonStyle(.plain)
                         .help(L10n.text("自定义账号名称", en: "Rename account", language: lang))
+
+                        if isActiveDesktopAccount {
+                            HStack(spacing: 3.5) {
+                                Circle()
+                                    .fill(.white)
+                                    .frame(width: 4.5, height: 4.5)
+                                Text(L10n.text("当前登录", en: "Active", language: lang))
+                                    .font(.system(size: 9.5, weight: .bold))
+                            }
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1.5)
+                            .background(Capsule().fill(Color.blue.gradient))
+                            .foregroundStyle(.white)
+                        }
 
                         if profile.isDefaultDesktop {
                             badge(L10n.text("桌面端默认", en: "Desktop Default", language: lang), color: .teal)

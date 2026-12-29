@@ -18,6 +18,7 @@ struct ProviderCardView: View {
     let onLogin: (() -> Void)?
     let onRefresh: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var copiedInstallCommand = false
 
     init(
@@ -101,17 +102,36 @@ struct ProviderCardView: View {
                     .padding(.vertical, 4)
             }
         }
-        .padding(12)
+        .padding(.top, 12)
+        .padding(.bottom, 12)
+        .padding(.trailing, 12)
+        .padding(.leading, isActiveDesktopAccount ? 14 : 12)
         .background(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(Color.primary.opacity(0.045))
+                .fill(cardBackgroundStyle)
         )
+        .overlay(alignment: .leading) {
+            if isActiveDesktopAccount {
+                Rectangle()
+                    .fill(activeHighlightColor.gradient)
+                    .frame(width: 3.5)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 11, style: .continuous)
                 .strokeBorder(
-                    isActiveDesktopAccount ? accentColor.opacity(0.45) : Color.primary.opacity(0.08),
-                    lineWidth: isActiveDesktopAccount ? 1.25 : 1
+                    isActiveDesktopAccount
+                        ? activeHighlightColor.opacity(colorScheme == .dark ? 0.85 : 0.75)
+                        : Color.primary.opacity(0.08),
+                    lineWidth: isActiveDesktopAccount ? 1.6 : 1
                 )
+        )
+        .shadow(
+            color: isActiveDesktopAccount ? activeHighlightColor.opacity(colorScheme == .dark ? 0.24 : 0.14) : .clear,
+            radius: 6,
+            x: 0,
+            y: 2
         )
     }
 
@@ -137,12 +157,17 @@ struct ProviderCardView: View {
                     }
 
                     if isActiveDesktopAccount {
-                        Text(L10n.text("使用中", en: "Active", language: settings.resolvedLanguage))
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .padding(.horizontal, 5.5)
-                            .padding(.vertical, 1.5)
-                            .background(Capsule().fill(Color.green.opacity(0.18)))
-                            .foregroundStyle(.green)
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(.white)
+                                .frame(width: 5, height: 5)
+                            Text(L10n.text("当前登录", en: "Active", language: settings.resolvedLanguage))
+                                .font(.system(size: 9.5, weight: .bold))
+                        }
+                        .padding(.horizontal, 6.5)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(activeHighlightColor.gradient))
+                        .foregroundStyle(.white)
                     }
                 }
 
@@ -198,11 +223,15 @@ struct ProviderCardView: View {
     private var providerBadge: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(accentColor.opacity(0.16))
+                .fill(
+                    isActiveDesktopAccount
+                        ? AnyShapeStyle(activeHighlightColor.gradient)
+                        : AnyShapeStyle(accentColor.opacity(0.14))
+                )
                 .frame(width: 26, height: 26)
             Image(systemName: providerID == .codex ? "terminal.fill" : "sparkles")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(accentColor)
+                .foregroundStyle(isActiveDesktopAccount ? .white : accentColor)
         }
     }
 
@@ -381,6 +410,26 @@ struct ProviderCardView: View {
 
     private var accentColor: Color {
         providerID == .codex ? .teal : .indigo
+    }
+
+    private var activeHighlightColor: Color {
+        Color.blue
+    }
+
+    private var cardBackgroundStyle: AnyShapeStyle {
+        if isActiveDesktopAccount {
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [
+                        activeHighlightColor.opacity(colorScheme == .dark ? 0.24 : 0.15),
+                        activeHighlightColor.opacity(colorScheme == .dark ? 0.11 : 0.06)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        }
+        return AnyShapeStyle(Color.primary.opacity(0.04))
     }
 }
 

@@ -59,6 +59,7 @@ struct PopoverView: View {
         .frame(width: 376)
         .onAppear {
             store.startIfNeeded()
+            store.refreshActiveCodexAccountID()
         }
     }
 
@@ -105,7 +106,7 @@ struct PopoverView: View {
                         settings: store.settings,
                         configDirectoryURL: profile.resolvedHomeURL,
                         isPinnedToMenuBar: store.effectiveMenuBarTarget == target,
-                        isActiveDesktopAccount: codexAccounts.count > 1 && isActive,
+                        isActiveDesktopAccount: isActive,
                         isSwitchingAccount: store.switchingCodexAccountID == profile.id,
                         disableSwitchAction: store.switchingCodexAccountID != nil,
                         isLoggingIn: store.loggingInAccountID == profile.id,
